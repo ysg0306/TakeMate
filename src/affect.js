@@ -6,7 +6,8 @@ const feature = {
   smile: ["mouthSmileLeft", "mouthSmileRight"],
   frown: ["mouthFrownLeft", "mouthFrownRight"],
   browDown: ["browDownLeft", "browDownRight"],
-  browUp: ["browInnerUp", "browOuterUpLeft", "browOuterUpRight"],
+  innerBrowUp: ["browInnerUp"],
+  outerBrowUp: ["browOuterUpLeft", "browOuterUpRight"],
   eyeWide: ["eyeWideLeft", "eyeWideRight"],
   press: ["mouthPressLeft", "mouthPressRight"],
   jaw: ["jawOpen"]
@@ -21,21 +22,29 @@ export function average(samples) {
 export function estimate(blends, baseline) {
   const values = Object.fromEntries(Object.entries(feature).map(([name, keys]) => {
     const total = keys.reduce((sum, key) => sum + (blends[key] ?? 0) - (baseline[key] ?? 0), 0);
-    return [name, clamp(total / keys.length * 2.5)];
+    // A small change from the reference face should not dominate the result.
+    return [name, clamp((total / keys.length - .035) / .45)];
   }));
-  const { smile, frown, browDown, browUp, eyeWide, press, jaw } = values;
-  const activity = eyeWide * .38 + browUp * .25 + browDown * .18 + press * .12 + jaw * .07;
+  const { smile, frown, browDown, innerBrowUp, outerBrowUp, eyeWide, press, jaw } = values;
+  // Inner-brow raising and outer-brow raising carry different expression cues.
+  const sadBrow = innerBrowUp * (1 - outerBrowUp * .65);
+  const sadness = clamp(frown * .75 + sadBrow * .65);
+  const anger = clamp(browDown * .63 + press * .28 + frown * .09);
+  const tension = clamp(press * .45 + eyeWide * .32 + browDown * .23);
+  // MouthSmile can also move during speech or a strained expression.
+  const joy = smile * (1 - sadness * .85) * (1 - browDown * .4) * (1 - press * .3);
+  const activity = eyeWide * .38 + outerBrowUp * .25 + browDown * .18 + press * .12 + jaw * .07;
   const scores = {
-    joy: smile,
-    sadness: clamp(frown * .72 + browUp * .28),
-    surprise: clamp(eyeWide * .48 + browUp * .35 + jaw * .17),
-    anger: clamp(browDown * .63 + press * .28 + frown * .09),
-    tension: clamp(press * .45 + eyeWide * .32 + browDown * .23),
-    calm: clamp(.64 - Math.max(activity, smile * .65, frown) * .88)
+    joy,
+    sadness,
+    surprise: clamp(eyeWide * .48 + outerBrowUp * .35 + jaw * .17),
+    anger,
+    tension,
+    calm: clamp(.64 - Math.max(activity, joy, sadness, anger, tension) * .88)
   };
   return {
     scores,
-    valence: clamp(smile * .96 - frown * .75 - browDown * .29 - press * .22, -1, 1),
+    valence: clamp(joy * .96 - sadness * .85 - browDown * .29 - press * .22, -1, 1),
     arousal: clamp(activity * 2 - .26, -1, 1)
   };
 }

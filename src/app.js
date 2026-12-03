@@ -110,7 +110,7 @@ function renderCamera(status = vision.status, count = vision.count) {
   $("camera-toggle").disabled = demo || Boolean(activeTake);
   $("recalibrate").disabled = !live || Boolean(activeTake);
   const messages = {
-    off: "대기", loading: "연결 중", calibrating: "편안한 표정을 유지하세요 " + (count ?? 0) + "/14",
+    off: "대기", loading: "연결 중", calibrating: "입과 눈썹에 힘을 빼고 정면을 보세요 " + (count ?? 0) + "/30",
     ready: "기준 측정 완료", missing: "얼굴을 찾는 중", failed: "분석 중단"
   };
   $("camera-status").textContent = demo ? "예시 모드" : messages[status];

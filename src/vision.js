@@ -119,7 +119,7 @@ export class Vision {
     const blends = Object.fromEntries(face.categories.map(item => [item.categoryName, item.score]));
     if (!this.baseline) {
       this.baselineFrames.push(blends);
-      if (this.baselineFrames.length < 14) {
+      if (this.baselineFrames.length < 30) {
         this.setStatus("calibrating", this.baselineFrames.length);
         return;
       }
