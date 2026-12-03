@@ -152,6 +152,14 @@ function renderStep() {
 }
 
 function renderSignals() {
+  const diagnostics = frame?.diagnostics;
+  const names = { smile: "미소", frown: "입꼬리 하강 모델", innerBrowUp: "안쪽 눈썹 상승", outerBrowUp: "바깥 눈썹 상승", mouthCurve: "입꼬리 하강 좌표" };
+  $("expression-debug").textContent = demo ? "예시 모드입니다. 실제 얼굴 측정은 예시 나가기를 누른 뒤 카메라를 켜 주세요."
+    : diagnostics ? Object.entries(names).map(([name, label]) => {
+      const value = diagnostics[name];
+      if (!Number.isFinite(value?.current) || !Number.isFinite(value?.reference)) return label + " · 측정 없음";
+      return label + "\n현재 " + value.current.toFixed(3) + " / 기준 " + value.reference.toFixed(3) + " / 차이 " + (value.current - value.reference).toFixed(3);
+    }).join("\n") : "카메라를 켜고 기준 표정을 측정해 주세요.";
   const signed = value => (value >= 0 ? "+" : "") + value.toFixed(2);
   $("valence").textContent = frame ? signed(frame.valence) : "—";
   $("arousal").textContent = frame ? signed(frame.arousal) : "—";

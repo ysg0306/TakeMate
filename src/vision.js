@@ -1,4 +1,4 @@
-import { average, estimate, smooth } from "./affect.js";
+import { average, diagnosticFeatures, estimate, mouthCurve, smooth } from "./affect.js";
 
 const PACKAGE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
@@ -117,6 +117,8 @@ export class Vision {
       return;
     }
     const blends = Object.fromEntries(face.categories.map(item => [item.categoryName, item.score]));
+    const curvature = mouthCurve(result.faceLandmarks[0], this.video.videoWidth / this.video.videoHeight);
+    if (curvature !== null) blends.mouthCurve = curvature;
     if (!this.baseline) {
       this.baselineFrames.push(blends);
       if (this.baselineFrames.length < 30) {
@@ -128,7 +130,7 @@ export class Vision {
     this.setStatus("ready", result.faceLandmarks[0].length);
     this.recent.push(estimate(blends, this.baseline));
     if (this.recent.length > 5) this.recent.shift();
-    this.onFrame(smooth(this.recent));
+    this.onFrame({ ...smooth(this.recent), diagnostics: diagnosticFeatures(blends, this.baseline) });
   };
 
   draw(points) {

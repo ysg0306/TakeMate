@@ -19,16 +19,46 @@ export function average(samples) {
   return Object.fromEntries(keys.map(key => [key, samples.reduce((sum, sample) => sum + (sample[key] ?? 0), 0) / samples.length]));
 }
 
+export function mouthCurve(points, aspectRatio = 1) {
+  if (!points?.[291] || !points[13] || !points[14] || !points[33] || !points[263]) return null;
+  const vector = (a, b) => ({ x: (b.x - a.x) * aspectRatio, y: b.y - a.y });
+  const mouth = vector(points[61], points[291]);
+  const length = Math.hypot(mouth.x, mouth.y);
+  const eyes = vector(points[33], points[263]);
+  const scale = Math.hypot(eyes.x, eyes.y);
+  if (length < .001 || scale < .001) return null;
+  const center = { x: (points[13].x + points[14].x) / 2, y: (points[13].y + points[14].y) / 2 };
+  const corner = { x: (points[61].x + points[291].x) / 2, y: (points[61].y + points[291].y) / 2 };
+  const offset = vector(center, corner);
+  const orientation = mouth.x >= 0 ? 1 : -1;
+  return ((offset.y * mouth.x - offset.x * mouth.y) * orientation) / (length * scale);
+}
+
+export function diagnosticFeatures(blends, baseline) {
+  const result = Object.fromEntries(Object.entries(feature).map(([name, keys]) => [name, {
+    current: keys.reduce((sum, key) => sum + (blends[key] ?? 0), 0) / keys.length,
+    reference: keys.reduce((sum, key) => sum + (baseline[key] ?? 0), 0) / keys.length
+  }]));
+  result.mouthCurve = { current: blends.mouthCurve ?? null, reference: baseline.mouthCurve ?? null };
+  return result;
+}
+
 export function estimate(blends, baseline) {
   const values = Object.fromEntries(Object.entries(feature).map(([name, keys]) => {
     const total = keys.reduce((sum, key) => sum + (blends[key] ?? 0) - (baseline[key] ?? 0), 0);
     // A small change from the reference face should not dominate the result.
-    return [name, clamp((total / keys.length - .035) / .45)];
+    const subtleFeature = name === "frown" || name === "innerBrowUp";
+    const threshold = subtleFeature ? .015 : .035;
+    const range = subtleFeature ? .25 : .45;
+    return [name, clamp((total / keys.length - threshold) / range)];
   }));
   const { smile, frown, browDown, innerBrowUp, outerBrowUp, eyeWide, press, jaw } = values;
   // Inner-brow raising and outer-brow raising carry different expression cues.
   const sadBrow = innerBrowUp * (1 - outerBrowUp * .65);
-  const sadness = clamp(frown * .75 + sadBrow * .65);
+  const curvatureChange = Number.isFinite(blends.mouthCurve) && Number.isFinite(baseline.mouthCurve)
+    ? blends.mouthCurve - baseline.mouthCurve : 0;
+  const loweredCorners = clamp((curvatureChange - .008) / .055) * (1 - jaw * .7);
+  const sadness = clamp(Math.max(frown, loweredCorners) * .75 + sadBrow * .65);
   const anger = clamp(browDown * .63 + press * .28 + frown * .09);
   const tension = clamp(press * .45 + eyeWide * .32 + browDown * .23);
   // MouthSmile can also move during speech or a strained expression.
