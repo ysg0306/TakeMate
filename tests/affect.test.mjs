@@ -33,6 +33,32 @@ test("missing mouth geometry keeps smile interpretation conservative", () => {
   assert.equal(smooth([frame]).emotion, "calm");
 });
 
+test("anger cues outweigh simultaneous smile signals and mouth curvature", () => {
+  const frame = estimate({
+    mouthSmileLeft: .65, mouthSmileRight: .65, mouthCurve: -.06,
+    browDownLeft: .5, browDownRight: .5,
+    eyeSquintLeft: .35, eyeSquintRight: .35,
+    mouthPressLeft: .3, mouthPressRight: .3
+  }, { mouthCurve: 0 });
+  assert.equal(smooth([frame]).emotion, "anger");
+  assert(frame.scores.anger > frame.scores.joy);
+  assert(frame.valence < 0);
+});
+
+test("inner brow and eye tension support sadness without lowered mouth corners", () => {
+  const frame = estimate({
+    browInnerUp: .3, eyeSquintLeft: .4, eyeSquintRight: .4,
+    mouthSmileLeft: .5, mouthSmileRight: .5, mouthCurve: -.02
+  }, { mouthCurve: 0 });
+  assert.equal(smooth([frame]).emotion, "sadness");
+  assert(frame.valence < 0);
+});
+
+test("squinting alone does not imply sadness", () => {
+  const frame = estimate({ eyeSquintLeft: .5, eyeSquintRight: .5 }, {});
+  assert.equal(frame.scores.sadness, 0);
+});
+
 test("inner-brow raising and a lowered mouth outweigh incidental smiling", () => {
   const frame = estimate({
     browInnerUp: .5,

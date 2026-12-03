@@ -154,6 +154,7 @@ function renderStep() {
 function renderSignals() {
   const diagnostics = frame?.diagnostics;
   const names = { smileLeft: "왼쪽 미소 신호", smileRight: "오른쪽 미소 신호", frown: "입꼬리 하강 모델", innerBrowUp: "안쪽 눈썹 상승", outerBrowUp: "바깥 눈썹 상승", mouthCurve: "입꼬리 좌표 (+하강 / −상승)" };
+  Object.assign(names, { browDown: "눈썹 찌푸림", eyeSquint: "눈 주변 긴장", press: "입술 누르기" });
   $("expression-debug").textContent = demo ? "예시 모드입니다. 실제 얼굴 측정은 예시 나가기를 누른 뒤 카메라를 켜 주세요."
     : diagnostics ? Object.entries(names).map(([name, label]) => {
       const value = diagnostics[name];

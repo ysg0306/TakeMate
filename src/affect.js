@@ -10,6 +10,7 @@ const feature = {
   innerBrowUp: ["browInnerUp"],
   outerBrowUp: ["browOuterUpLeft", "browOuterUpRight"],
   eyeWide: ["eyeWideLeft", "eyeWideRight"],
+  eyeSquint: ["eyeSquintLeft", "eyeSquintRight"],
   press: ["mouthPressLeft", "mouthPressRight"],
   jaw: ["jawOpen"]
 };
@@ -53,15 +54,17 @@ export function estimate(blends, baseline) {
     const range = subtleFeature ? .25 : .45;
     return [name, clamp((total / keys.length - threshold) / range)];
   }));
-  const { frown, browDown, innerBrowUp, outerBrowUp, eyeWide, press, jaw } = values;
+  const { frown, browDown, innerBrowUp, outerBrowUp, eyeWide, eyeSquint, press, jaw } = values;
   // Inner-brow raising and outer-brow raising carry different expression cues.
   const sadBrow = innerBrowUp * (1 - outerBrowUp * .65);
   const hasCurvature = Number.isFinite(blends.mouthCurve) && Number.isFinite(baseline.mouthCurve);
   const curvatureChange = hasCurvature
     ? blends.mouthCurve - baseline.mouthCurve : 0;
   const loweredCorners = clamp((curvatureChange - .008) / .055) * (1 - jaw * .7);
-  const sadness = clamp(Math.max(frown, loweredCorners) * .75 + sadBrow * .65);
-  const anger = clamp(browDown * .63 + press * .28 + frown * .09);
+  // Eye tension contributes with inner-brow movement. Squinting alone is ambiguous.
+  const crying = Math.min(innerBrowUp, Math.max(eyeSquint, browDown));
+  const sadness = clamp(Math.max(frown, loweredCorners) * .75 + sadBrow * .65 + crying * .4);
+  const anger = clamp(browDown * .63 + press * .28 + Math.min(browDown, eyeSquint) * .3 + frown * .09);
   const tension = clamp(press * .45 + eyeWide * .32 + browDown * .23);
   // Require bilateral movement above the reference and a visible upward curve.
   // Without geometry, keep this cue weak enough to avoid a dominant joy label.
@@ -71,7 +74,8 @@ export function estimate(blends, baseline) {
     return Math.min(clamp((change - .06) / .4), clamp((current - .18) / .4));
   }));
   const raisedCorners = hasCurvature ? clamp((-curvatureChange - .006) / .035) : .25;
-  const joy = smileEvidence * raisedCorners * (1 - sadness * .85) * (1 - browDown * .4) * (1 - press * .3);
+  const conflictingExpression = Math.max(sadness, anger);
+  const joy = smileEvidence * raisedCorners * (1 - conflictingExpression) ** 2;
   const activity = eyeWide * .38 + outerBrowUp * .25 + browDown * .18 + press * .12 + jaw * .07;
   const scores = {
     joy,
