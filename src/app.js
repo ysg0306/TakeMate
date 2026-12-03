@@ -199,11 +199,14 @@ function renderSignals() {
   $("valence").textContent = measured ? signed(frame.valence) : "—";
   $("arousal").textContent = measured ? signed(frame.arousal) : "—";
   $("signal-name").textContent = frame?.uncertain ? "판단 보류" : frame ? (demo ? "예시 " : "") + labels[frame.emotion] : "측정 대기";
-  $("score-method").textContent = frame?.personal ? "등록 표정과의 유사도 · 감정 확률과 다를 수 있어요." : "공통 규칙 추정 점수 · 감정 확률과 다를 수 있어요.";
+  $("score-method").textContent = frame?.uncertain
+    ? "등록한 표정과 차이가 크거나 후보가 비슷해 판단을 보류했어요. 같은 각도에서 표정을 잠깐 유지해 주세요."
+    : frame?.personal ? "등록 표정과의 유사도 · 감정 확률과 다를 수 있어요." : "공통 규칙 추정 점수 · 감정 확률과 다를 수 있어요.";
   $("affect-chart").setAttribute("aria-label", measured ? "정서 지도. Valence " + signed(frame.valence) + ", Arousal " + signed(frame.arousal) : "측정 대기 중인 2차원 정서 지도");
   for (const name of Object.keys(labels)) {
-    const score = frame ? Math.round((frame.scores[name] ?? 0) * 100) : null;
+    const score = frame && !frame.uncertain ? Math.round((frame.scores[name] ?? 0) * 100) : null;
     $("signal-" + name).value = score ?? 0;
+    $("signal-" + name).setAttribute("aria-valuetext", score === null ? frame?.uncertain ? "판단 보류" : "측정 대기" : String(score));
     $("score-" + name).textContent = score === null ? "—" : String(score);
   }
   drawAffect($("affect-chart"), measured ? frame : null);
