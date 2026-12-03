@@ -94,6 +94,10 @@ export function estimate(blends, baseline) {
 
 export function smooth(frames) {
   if (!frames.length) return null;
+  if (frames.filter(frame => frame.uncertain).length >= Math.ceil(frames.length / 2)) {
+    return { scores: Object.fromEntries(Object.keys(labels).map(key => [key, 0])), valence: null, arousal: null, emotion: null, uncertain: true };
+  }
+  frames = frames.filter(frame => !frame.uncertain);
   const geometry = average(frames.map(({ valence, arousal }) => ({ valence, arousal })));
   const scores = average(frames.map(frame => frame.scores));
   const emotion = Object.keys(labels).reduce((best, key) => scores[key] > scores[best] ? key : best, "calm");

@@ -72,6 +72,22 @@
       </div>
       <div class="signal-head"><h3>표정 신호</h3><span id="signal-name">측정 대기</span></div>
       <div id="signals" class="signals" aria-label="표정 추정 점수"></div>
+      <details id="personal-settings" class="prompt">
+        <summary>내 표정 맞추기 <span id="profile-count">0/6</span></summary>
+        <p class="fine">공통 추정이 내 연기와 다르면, 여섯 표정을 각각 등록해 주세요. 모두 등록한 뒤 얼굴 움직임을 등록 표정과 비교해요. 표정은 현재 페이지 메모리에만 유지돼요.</p>
+        <div class="profile-controls">
+          <label class="sr-only" for="profile-label">등록할 표정</label>
+          <select id="profile-label">
+            <option value="calm">평온·무표정</option><option value="sadness">슬픔·우는 표정</option>
+            <option value="anger">분노</option><option value="joy">기쁨</option>
+            <option value="surprise">놀람</option><option value="tension">긴장</option>
+          </select>
+          <button id="profile-record" class="button outline compact" type="button" disabled>이 표정 등록</button>
+          <button id="profile-clear" class="text-button" type="button" disabled>등록 초기화</button>
+        </div>
+        <p id="profile-status" class="fine" role="status">카메라를 켜고 기준 표정을 먼저 측정해 주세요.</p>
+      </details>
+      <p id="score-method" class="fine">공통 규칙 추정 점수 · 감정 확률과 다를 수 있어요.</p>
       <details class="prompt"><summary>눈썹·입꼬리 인식 확인</summary>
         <p class="fine">현재값과 기준값의 차이예요. 표정을 바꿔도 값이 움직이지 않으면 얼굴 각도와 기준 표정을 확인해 주세요.</p>
         <p id="expression-debug-status" class="fine">카메라를 켜고 기준 표정을 측정해 주세요.</p>

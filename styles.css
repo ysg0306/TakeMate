@@ -805,6 +805,24 @@ progress::-moz-progress-bar {
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
+.profile-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0;
+}
+.profile-controls select {
+  width: auto;
+  flex: 1;
+}
+#profile-count {
+  color: var(--mint);
+  margin-left: 5px;
+}
+#profile-status, #score-method {
+  margin-top: 7px;
+}
 .diagnostic-table th, .diagnostic-table td {
   padding: 4px 3px;
   border-bottom: 1px solid var(--line);

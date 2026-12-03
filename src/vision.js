@@ -1,10 +1,11 @@
 import { average, diagnosticFeatures, estimate, mouthCurve, smooth } from "./affect.js";
+import { ExpressionProfile } from "./profile.js";
 
 const PACKAGE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
 export class Vision {
-  constructor(video, canvas, onFrame, onStatus) {
+  constructor(video, canvas, onFrame, onStatus, onProfile = () => {}) {
     this.video = video;
     this.canvas = canvas;
     this.onFrame = onFrame;
@@ -13,6 +14,10 @@ export class Vision {
     this.sequence = 0;
     this.frame = 0;
     this.lastAnalysis = -Infinity;
+    this.profile = new ExpressionProfile();
+    this.onProfile = onProfile;
+    this.registration = null;
+    this.profileMessage = "";
   }
 
   setStatus(status, count = 0) {
@@ -76,6 +81,7 @@ export class Vision {
   }
 
   recalibrate() {
+    this.clearProfile();
     this.baseline = null;
     this.baselineFrames = [];
     this.recent = [];
@@ -88,10 +94,45 @@ export class Vision {
     cancelAnimationFrame(this.frame);
     this.stream?.getTracks().forEach(track => track.stop());
     this.stream = null;
+    this.clearProfile();
     this.video.srcObject = null;
     this.canvas.getContext("2d").clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.onFrame(null);
     this.setStatus("off");
+  }
+
+  clearProfile() {
+    this.profile.clear();
+    this.registration = null;
+    this.recent = [];
+    this.profileMessage = "";
+    this.onProfile();
+  }
+
+  register(label) {
+    if (this.status !== "ready" || this.registration) return;
+    this.registration = { label, start: performance.now(), samples: [] };
+    this.profileMessage = "2초 뒤 측정을 시작해요. 등록할 표정을 준비해 주세요.";
+    this.onProfile();
+  }
+
+  capture(blends, now) {
+    const registration = this.registration;
+    if (!registration) return;
+    if (now - registration.start < 1800) return;
+    registration.samples.push(blends);
+    this.profileMessage = "같은 표정을 유지해 주세요. " + registration.samples.length + "/24";
+    if (registration.samples.length >= 24) {
+      try {
+        this.profile.add(registration.label, registration.samples);
+        this.profileMessage = this.profile.complete ? "등록 완료. 지금부터 내 표정과 비교해요." : "등록했어요. 다음 표정을 선택해 주세요.";
+        this.recent = [];
+      } catch (error) {
+        this.profileMessage = error.message;
+      }
+      this.registration = null;
+    }
+    this.onProfile();
   }
 
   tick = now => {
@@ -110,6 +151,11 @@ export class Vision {
     this.draw(result.faceLandmarks[0]);
     const face = result.faceBlendshapes[0];
     if (!face?.categories.length) {
+      if (this.registration) {
+        this.registration = null;
+        this.profileMessage = "얼굴을 놓쳐 등록을 중단했어요. 다시 시도해 주세요.";
+        this.onProfile();
+      }
       this.baselineFrames = [];
       this.recent = [];
       this.setStatus(this.baseline ? "missing" : "calibrating");
@@ -128,9 +174,10 @@ export class Vision {
       this.baseline = average(this.baselineFrames);
     }
     this.setStatus("ready", result.faceLandmarks[0].length);
-    this.recent.push(estimate(blends, this.baseline));
+    this.capture(blends, now);
+    this.recent.push(this.profile.predict(blends) ?? estimate(blends, this.baseline));
     if (this.recent.length > 5) this.recent.shift();
-    this.onFrame({ ...smooth(this.recent), diagnostics: diagnosticFeatures(blends, this.baseline) });
+    this.onFrame({ ...smooth(this.recent), personal: this.profile.complete, diagnostics: diagnosticFeatures(blends, this.baseline) });
   };
 
   draw(points) {

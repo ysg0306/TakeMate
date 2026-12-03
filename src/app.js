@@ -37,7 +37,20 @@ let demo = false, key = "", busy = false, activeTake = null, currentLine = 0;
 let frame = null, reflectionSamples = null, lastPaint = 0, chartTime = -Infinity;
 let startedAt = performance.now() - (state.events.at(-1)?.elapsed ?? 0) * 1000;
 let previousStartedAt = 0;
-const vision = new Vision($("camera-video"), $("landmarks"), updateFrame, renderCamera);
+const vision = new Vision($("camera-video"), $("landmarks"), updateFrame, renderCamera, renderCalibration);
+
+function renderCalibration() {
+  const count = Object.keys(vision.profile.templates).length;
+  $("profile-count").textContent = count + "/6";
+  const registered = Object.keys(vision.profile.templates).map(name => labels[name]).join(", ");
+  $("profile-status").textContent = vision.profileMessage || (count ? "등록한 표정 · " + registered : "카메라를 켜고 기준 표정을 먼저 측정해 주세요.");
+  $("profile-label").disabled = Boolean(vision.registration) || Boolean(activeTake) || busy || demo;
+  $("profile-record").disabled = vision.status !== "ready" || Boolean(vision.registration) || Boolean(activeTake) || busy || demo;
+  $("profile-clear").disabled = !count && !vision.registration || Boolean(activeTake) || busy || demo;
+  $("recalibrate").disabled = !["ready", "missing", "calibrating"].includes(vision.status) || Boolean(activeTake) || Boolean(vision.registration);
+  $("take-start").disabled = Boolean(vision.registration) || busy || !state.script
+    || Boolean(activeTake) || state.takes.length >= 2 || (!demo && vision.status !== "ready");
+}
 
 function persist() {
   if (demo) return;
@@ -145,6 +158,7 @@ function renderControls() {
   $("reset-open").disabled = busy;
   $("settings-open").disabled = busy;
   $("mode-badge").replaceChildren(el("i"), document.createTextNode(demo ? "예시 체험" : key ? "Gemini 키 적용됨" : "연습 준비"));
+  renderCalibration();
 }
 
 function renderStep() {
@@ -170,16 +184,18 @@ function renderSignals() {
     cells.forEach((cell, index) => { cell.textContent = valid ? values[index].toFixed(3) : "—"; });
   }
   const signed = value => (value >= 0 ? "+" : "") + value.toFixed(2);
-  $("valence").textContent = frame ? signed(frame.valence) : "—";
-  $("arousal").textContent = frame ? signed(frame.arousal) : "—";
-  $("signal-name").textContent = frame ? (demo ? "예시 " : "") + labels[frame.emotion] : "측정 대기";
-  $("affect-chart").setAttribute("aria-label", frame ? "정서 지도. Valence " + signed(frame.valence) + ", Arousal " + signed(frame.arousal) : "측정 대기 중인 2차원 정서 지도");
+  const measured = frame && Number.isFinite(frame.valence) && Number.isFinite(frame.arousal);
+  $("valence").textContent = measured ? signed(frame.valence) : "—";
+  $("arousal").textContent = measured ? signed(frame.arousal) : "—";
+  $("signal-name").textContent = frame?.uncertain ? "판단 보류" : frame ? (demo ? "예시 " : "") + labels[frame.emotion] : "측정 대기";
+  $("score-method").textContent = frame?.personal ? "등록 표정과의 유사도 · 감정 확률과 다를 수 있어요." : "공통 규칙 추정 점수 · 감정 확률과 다를 수 있어요.";
+  $("affect-chart").setAttribute("aria-label", measured ? "정서 지도. Valence " + signed(frame.valence) + ", Arousal " + signed(frame.arousal) : "측정 대기 중인 2차원 정서 지도");
   for (const name of Object.keys(labels)) {
     const score = frame ? Math.round((frame.scores[name] ?? 0) * 100) : null;
     $("signal-" + name).value = score ?? 0;
     $("score-" + name).textContent = score === null ? "—" : String(score);
   }
-  drawAffect($("affect-chart"), frame);
+  drawAffect($("affect-chart"), measured ? frame : null);
 }
 
 function renderCoach() {
@@ -227,7 +243,7 @@ function render() {
 }
 
 function sample(time) {
-  return { t: round(time), line: currentLine, valence: frame ? round(frame.valence) : null, arousal: frame ? round(frame.arousal) : null, emotion: frame?.emotion ?? null };
+  return { t: round(time), line: currentLine, valence: Number.isFinite(frame?.valence) ? round(frame.valence) : null, arousal: Number.isFinite(frame?.arousal) ? round(frame.arousal) : null, emotion: frame?.emotion ?? null };
 }
 
 function updateFrame(next) {
@@ -397,9 +413,11 @@ $("camera-toggle").onclick = async () => {
   catch (error) { message(error.message, true); }
 };
 $("recalibrate").onclick = () => vision.recalibrate();
+$("profile-record").onclick = () => vision.register($("profile-label").value);
+$("profile-clear").onclick = () => { vision.clearProfile(); renderControls(); };
 
 $("take-start").onclick = () => {
-  if (!state.script || activeTake || state.takes.length >= 2 || busy || (!demo && vision.status !== "ready")) return;
+  if (!state.script || activeTake || state.takes.length >= 2 || busy || vision.registration || (!demo && vision.status !== "ready")) return;
   activeTake = { started: performance.now(), samples: [], segments: [{ line: 0, start: 0, end: null }] };
   reflectionSamples = null;
   currentLine = 0;
