@@ -3,7 +3,8 @@ export const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, va
 export const round = value => Number(value.toFixed(3));
 
 const feature = {
-  smile: ["mouthSmileLeft", "mouthSmileRight"],
+  smileLeft: ["mouthSmileLeft"],
+  smileRight: ["mouthSmileRight"],
   frown: ["mouthFrownLeft", "mouthFrownRight"],
   browDown: ["browDownLeft", "browDownRight"],
   innerBrowUp: ["browInnerUp"],
@@ -52,17 +53,25 @@ export function estimate(blends, baseline) {
     const range = subtleFeature ? .25 : .45;
     return [name, clamp((total / keys.length - threshold) / range)];
   }));
-  const { smile, frown, browDown, innerBrowUp, outerBrowUp, eyeWide, press, jaw } = values;
+  const { frown, browDown, innerBrowUp, outerBrowUp, eyeWide, press, jaw } = values;
   // Inner-brow raising and outer-brow raising carry different expression cues.
   const sadBrow = innerBrowUp * (1 - outerBrowUp * .65);
-  const curvatureChange = Number.isFinite(blends.mouthCurve) && Number.isFinite(baseline.mouthCurve)
+  const hasCurvature = Number.isFinite(blends.mouthCurve) && Number.isFinite(baseline.mouthCurve);
+  const curvatureChange = hasCurvature
     ? blends.mouthCurve - baseline.mouthCurve : 0;
   const loweredCorners = clamp((curvatureChange - .008) / .055) * (1 - jaw * .7);
   const sadness = clamp(Math.max(frown, loweredCorners) * .75 + sadBrow * .65);
   const anger = clamp(browDown * .63 + press * .28 + frown * .09);
   const tension = clamp(press * .45 + eyeWide * .32 + browDown * .23);
-  // MouthSmile can also move during speech or a strained expression.
-  const joy = smile * (1 - sadness * .85) * (1 - browDown * .4) * (1 - press * .3);
+  // Require bilateral movement above the reference and a visible upward curve.
+  // Without geometry, keep this cue weak enough to avoid a dominant joy label.
+  const smileEvidence = Math.min(...["mouthSmileLeft", "mouthSmileRight"].map(name => {
+    const current = blends[name] ?? 0;
+    const change = current - (baseline[name] ?? 0);
+    return Math.min(clamp((change - .06) / .4), clamp((current - .18) / .4));
+  }));
+  const raisedCorners = hasCurvature ? clamp((-curvatureChange - .006) / .035) : .25;
+  const joy = smileEvidence * raisedCorners * (1 - sadness * .85) * (1 - browDown * .4) * (1 - press * .3);
   const activity = eyeWide * .38 + outerBrowUp * .25 + browDown * .18 + press * .12 + jaw * .07;
   const scores = {
     joy,

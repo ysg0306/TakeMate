@@ -10,10 +10,27 @@ test("small changes from the reference face stay neutral", () => {
   assert.equal(smooth([frame]).emotion, "calm");
 });
 
-test("an isolated smile still increases joy and positive valence", () => {
-  const frame = estimate({ mouthSmileLeft: .45, mouthSmileRight: .45 }, {});
+test("a bilateral smile with raised corners increases joy and positive valence", () => {
+  const frame = estimate({ mouthSmileLeft: .5, mouthSmileRight: .5, mouthCurve: -.06 }, { mouthCurve: 0 });
   assert.equal(smooth([frame]).emotion, "joy");
   assert(frame.valence > .5);
+});
+
+test("large smile model scores without raised corners do not create joy", () => {
+  const frame = estimate({ mouthSmileLeft: .8, mouthSmileRight: .8, mouthCurve: 0 }, { mouthCurve: 0 });
+  assert.equal(frame.scores.joy, 0);
+  assert.equal(smooth([frame]).emotion, "calm");
+});
+
+test("one moving mouth corner cannot produce dominant joy", () => {
+  const frame = estimate({ mouthSmileLeft: .8, mouthSmileRight: .12, mouthCurve: -.06 }, { mouthCurve: 0 });
+  assert.equal(frame.scores.joy, 0);
+});
+
+test("missing mouth geometry keeps smile interpretation conservative", () => {
+  const frame = estimate({ mouthSmileLeft: .8, mouthSmileRight: .8 }, {});
+  assert(frame.scores.joy <= .25);
+  assert.equal(smooth([frame]).emotion, "calm");
 });
 
 test("inner-brow raising and a lowered mouth outweigh incidental smiling", () => {
