@@ -74,7 +74,11 @@
       <div id="signals" class="signals" aria-label="표정 추정 점수"></div>
       <details class="prompt"><summary>눈썹·입꼬리 인식 확인</summary>
         <p class="fine">현재값과 기준값의 차이예요. 표정을 바꿔도 값이 움직이지 않으면 얼굴 각도와 기준 표정을 확인해 주세요.</p>
-        <pre id="expression-debug">카메라를 켜고 기준 표정을 측정해 주세요.</pre>
+        <p id="expression-debug-status" class="fine">카메라를 켜고 기준 표정을 측정해 주세요.</p>
+        <table id="expression-debug" class="diagnostic-table" aria-label="눈썹과 입꼬리의 현재값과 기준값">
+          <thead><tr><th scope="col">표정 단서</th><th scope="col">현재</th><th scope="col">기준</th><th scope="col">차이</th></tr></thead>
+          <tbody></tbody>
+        </table>
       </details>
     </section>
     <section class="panel map" aria-labelledby="map-title">

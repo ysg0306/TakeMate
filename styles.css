@@ -797,6 +797,26 @@ progress::-moz-progress-bar {
   cursor:pointer;
 }
 
+.diagnostic-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.diagnostic-table th, .diagnostic-table td {
+  padding: 4px 3px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+.diagnostic-table th:first-child {
+  text-align: left;
+  font-weight: 500;
+}
+.diagnostic-table thead {
+  color: var(--muted);
+}
 .prompt pre {
   overflow-wrap:anywhere;
   white-space:pre-wrap;

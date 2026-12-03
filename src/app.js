@@ -5,6 +5,13 @@ import { classify, coach, coachingPrompt, makeScene } from "./gemini.js";
 
 const $ = id => document.getElementById(id);
 const storageKey = "takemate.session.v1";
+const diagnosticNames = {
+  smileLeft: "왼쪽 미소", smileRight: "오른쪽 미소",
+  frown: "입꼬리 하강", innerBrowUp: "안쪽 눈썹", outerBrowUp: "바깥 눈썹",
+  mouthCurve: "입꼬리 좌표", browDown: "눈썹 찌푸림",
+  eyeSquint: "눈 주변 긴장", press: "입술 누르기"
+};
+const diagnosticCells = new Map();
 const sampleScript = {
   title: "오디션이 끝난 뒤",
   situation: "오디션에서 떨어진 뒤 걱정하는 친구를 만난다.",
@@ -153,14 +160,15 @@ function renderStep() {
 
 function renderSignals() {
   const diagnostics = frame?.diagnostics;
-  const names = { smileLeft: "왼쪽 미소 신호", smileRight: "오른쪽 미소 신호", frown: "입꼬리 하강 모델", innerBrowUp: "안쪽 눈썹 상승", outerBrowUp: "바깥 눈썹 상승", mouthCurve: "입꼬리 좌표 (+하강 / −상승)" };
-  Object.assign(names, { browDown: "눈썹 찌푸림", eyeSquint: "눈 주변 긴장", press: "입술 누르기" });
-  $("expression-debug").textContent = demo ? "예시 모드입니다. 실제 얼굴 측정은 예시 나가기를 누른 뒤 카메라를 켜 주세요."
-    : diagnostics ? Object.entries(names).map(([name, label]) => {
-      const value = diagnostics[name];
-      if (!Number.isFinite(value?.current) || !Number.isFinite(value?.reference)) return label + " · 측정 없음";
-      return label + "\n현재 " + value.current.toFixed(3) + " / 기준 " + value.reference.toFixed(3) + " / 차이 " + (value.current - value.reference).toFixed(3);
-    }).join("\n") : "카메라를 켜고 기준 표정을 측정해 주세요.";
+  $("expression-debug-status").textContent = demo ? "예시 모드입니다. 실제 얼굴 측정은 예시 나가기를 누른 뒤 카메라를 켜 주세요."
+    : diagnostics ? "입꼬리 좌표의 차이값은 +가 하강, −가 상승이에요."
+    : "카메라를 켜고 기준 표정을 측정해 주세요.";
+  for (const [name, cells] of diagnosticCells) {
+    const value = diagnostics?.[name];
+    const valid = Number.isFinite(value?.current) && Number.isFinite(value?.reference);
+    const values = valid ? [value.current, value.reference, value.current - value.reference] : [];
+    cells.forEach((cell, index) => { cell.textContent = valid ? values[index].toFixed(3) : "—"; });
+  }
   const signed = value => (value >= 0 ? "+" : "") + value.toFixed(2);
   $("valence").textContent = frame ? signed(frame.valence) : "—";
   $("arousal").textContent = frame ? signed(frame.arousal) : "—";
@@ -539,6 +547,16 @@ for (const [name, label] of Object.entries(labels)) {
   const item = el("div", undefined, "signal");
   item.append(description, bar);
   $("signals").append(item);
+}
+
+for (const [name, label] of Object.entries(diagnosticNames)) {
+  const row = el("tr");
+  const heading = el("th", label);
+  heading.scope = "row";
+  const cells = Array.from({ length: 3 }, () => el("td", "—"));
+  row.append(heading, ...cells);
+  $("expression-debug").querySelector("tbody").append(row);
+  diagnosticCells.set(name, cells);
 }
 
 restoreInputs();
