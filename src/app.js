@@ -1,6 +1,6 @@
-import { labels, demoEstimate, round, summary } from "./affect.js";
+import { labels, demoEstimate, round, summary } from "./affect.js?v=profile-controls-2";
 import { drawAffect, drawTimeline } from "./charts.js";
-import { Vision } from "./vision.js";
+import { Vision } from "./vision.js?v=profile-controls-2";
 import { classify, coach, coachingPrompt, makeScene } from "./gemini.js";
 
 const $ = id => document.getElementById(id);
@@ -43,9 +43,20 @@ function renderCalibration() {
   const count = Object.keys(vision.profile.templates).length;
   $("profile-count").textContent = count + "/6";
   const registered = Object.keys(vision.profile.templates).map(name => labels[name]).join(", ");
-  $("profile-status").textContent = vision.profileMessage || (count ? "등록한 표정 · " + registered : "카메라를 켜고 기준 표정을 먼저 측정해 주세요.");
+  let guidance = vision.profileMessage || (count ? "등록한 표정 · " + registered : "표정을 선택하고 이 표정 등록을 눌러 주세요.");
+  if (demo) guidance = "예시 나가기를 누르면 실제 표정을 등록할 수 있어요.";
+  else if (activeTake) guidance = "현재 연기를 종료하면 표정을 등록할 수 있어요.";
+  else if (busy) guidance = "AI 요청이 끝나면 표정을 등록할 수 있어요.";
+  else if (vision.status === "off" || vision.status === "failed") guidance = "아래 버튼으로 카메라를 켜고 등록을 준비해 주세요.";
+  else if (vision.status === "loading") guidance = "카메라와 모델을 준비하고 있어요.";
+  else if (vision.status === "calibrating") guidance = "기준 표정 측정 중이에요. 입과 눈썹에 힘을 빼고 정면을 봐 주세요.";
+  else if (vision.status === "missing") guidance = "얼굴을 찾는 중이에요. 카메라 정면으로 돌아오면 등록할 수 있어요.";
+  $("profile-status").textContent = guidance;
   $("profile-label").disabled = Boolean(vision.registration) || Boolean(activeTake) || busy || demo;
-  $("profile-record").disabled = vision.status !== "ready" || Boolean(vision.registration) || Boolean(activeTake) || busy || demo;
+  $("profile-record").disabled = ["loading", "calibrating", "missing"].includes(vision.status)
+    || Boolean(vision.registration) || Boolean(activeTake) || busy || demo;
+  $("profile-record").textContent = ["off", "failed"].includes(vision.status) ? "카메라 켜고 등록 준비"
+    : vision.registration ? "표정 측정 중" : "이 표정 등록";
   $("profile-clear").disabled = !count && !vision.registration || Boolean(activeTake) || busy || demo;
   $("recalibrate").disabled = !["ready", "missing", "calibrating"].includes(vision.status) || Boolean(activeTake) || Boolean(vision.registration);
   $("take-start").disabled = Boolean(vision.registration) || busy || !state.script
@@ -413,7 +424,16 @@ $("camera-toggle").onclick = async () => {
   catch (error) { message(error.message, true); }
 };
 $("recalibrate").onclick = () => vision.recalibrate();
-$("profile-record").onclick = () => vision.register($("profile-label").value);
+$("profile-record").onclick = async () => {
+  if (busy || activeTake || demo || vision.registration) return;
+  if (vision.status === "failed") vision.stop();
+  if (vision.status === "off") {
+    try { await vision.start(); }
+    catch (error) { message(error.message, true); }
+    return;
+  }
+  vision.register($("profile-label").value);
+};
 $("profile-clear").onclick = () => { vision.clearProfile(); renderControls(); };
 
 $("take-start").onclick = () => {

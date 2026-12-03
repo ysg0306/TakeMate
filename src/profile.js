@@ -1,4 +1,4 @@
-import { average, clamp, labels } from "./affect.js";
+import { average, clamp, labels } from "./affect.js?v=profile-controls-2";
 
 const anchors = {
   joy: [.7, .4], sadness: [-.65, -.3], surprise: [.05, .75],
