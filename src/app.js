@@ -1,17 +1,12 @@
-import { labels, demoEstimate, round, summary } from "./affect.js?v=profile-controls-2";
+import { labels, demoEstimate, round, summary } from "./affect.js?v=emotieff-1";
 import { drawAffect, drawTimeline } from "./charts.js";
-import { Vision } from "./vision.js?v=profile-controls-2";
+import { Vision } from "./vision.js?v=emotieff-1";
 import { classify, coach, coachingPrompt, makeScene } from "./gemini.js";
 
 const $ = id => document.getElementById(id);
 const storageKey = "takemate.session.v1";
-const diagnosticNames = {
-  smileLeft: "왼쪽 미소", smileRight: "오른쪽 미소",
-  frown: "입꼬리 하강", innerBrowUp: "안쪽 눈썹", outerBrowUp: "바깥 눈썹",
-  mouthCurve: "입꼬리 좌표", browDown: "눈썹 찌푸림",
-  eyeSquint: "눈 주변 긴장", press: "입술 누르기"
-};
-const diagnosticCells = new Map();
+const analysisVersion = "emotieff-b0-va-1";
+let analysisChanged = false;
 const sampleScript = {
   title: "오디션이 끝난 뒤",
   situation: "오디션에서 떨어진 뒤 걱정하는 친구를 만난다.",
@@ -23,10 +18,14 @@ const sampleScript = {
   ]
 };
 
-const empty = () => ({ script: null, takes: [], messages: [], events: [], prompt: "", match: null, feedbackFailed: false });
+const empty = () => ({ analysisVersion, script: null, takes: [], messages: [], events: [], prompt: "", match: null, feedbackFailed: false });
 function loadSession() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey));
+    if (saved?.script && saved.analysisVersion !== analysisVersion) {
+      analysisChanged = true;
+      return { ...empty(), script: saved.script };
+    }
     return saved?.script && Array.isArray(saved.takes) && Array.isArray(saved.messages) && Array.isArray(saved.events) ? { ...empty(), ...saved } : empty();
   } catch { return empty(); }
 }
@@ -37,31 +36,7 @@ let demo = false, key = "", busy = false, activeTake = null, currentLine = 0;
 let frame = null, reflectionSamples = null, lastPaint = 0, chartTime = -Infinity;
 let startedAt = performance.now() - (state.events.at(-1)?.elapsed ?? 0) * 1000;
 let previousStartedAt = 0;
-const vision = new Vision($("camera-video"), $("landmarks"), updateFrame, renderCamera, renderCalibration);
-
-function renderCalibration() {
-  const count = Object.keys(vision.profile.templates).length;
-  $("profile-count").textContent = count + "/6";
-  const registered = Object.keys(vision.profile.templates).map(name => labels[name]).join(", ");
-  let guidance = vision.profileMessage || (count ? "등록한 표정 · " + registered : "표정을 선택하고 이 표정 등록을 눌러 주세요.");
-  if (demo) guidance = "예시 나가기를 누르면 실제 표정을 등록할 수 있어요.";
-  else if (activeTake) guidance = "현재 연기를 종료하면 표정을 등록할 수 있어요.";
-  else if (busy) guidance = "AI 요청이 끝나면 표정을 등록할 수 있어요.";
-  else if (vision.status === "off" || vision.status === "failed") guidance = "아래 버튼으로 카메라를 켜고 등록을 준비해 주세요.";
-  else if (vision.status === "loading") guidance = "카메라와 모델을 준비하고 있어요.";
-  else if (vision.status === "calibrating") guidance = "기준 표정 측정 중이에요. 입과 눈썹에 힘을 빼고 정면을 봐 주세요.";
-  else if (vision.status === "missing") guidance = "얼굴을 찾는 중이에요. 카메라 정면으로 돌아오면 등록할 수 있어요.";
-  $("profile-status").textContent = guidance;
-  $("profile-label").disabled = Boolean(vision.registration) || Boolean(activeTake) || busy || demo;
-  $("profile-record").disabled = ["loading", "calibrating", "missing"].includes(vision.status)
-    || Boolean(vision.registration) || Boolean(activeTake) || busy || demo;
-  $("profile-record").textContent = ["off", "failed"].includes(vision.status) ? "카메라 켜고 등록 준비"
-    : vision.registration ? "표정 측정 중" : "이 표정 등록";
-  $("profile-clear").disabled = !count && !vision.registration || Boolean(activeTake) || busy || demo;
-  $("recalibrate").disabled = !["ready", "missing", "calibrating"].includes(vision.status) || Boolean(activeTake) || Boolean(vision.registration);
-  $("take-start").disabled = Boolean(vision.registration) || busy || !state.script
-    || Boolean(activeTake) || state.takes.length >= 2 || (!demo && vision.status !== "ready");
-}
+const vision = new Vision($("camera-video"), $("landmarks"), updateFrame, renderCamera);
 
 function persist() {
   if (demo) return;
@@ -130,19 +105,18 @@ function renderScript() {
 }
 
 function renderCamera(status = vision.status, count = vision.count) {
-  const live = !demo && ["calibrating", "missing", "ready"].includes(status);
+  const live = !demo && ["missing", "ready"].includes(status);
   $("camera-video").hidden = $("landmarks").hidden = !live;
   $("camera-placeholder").hidden = live;
   $("camera-live").hidden = !live && !demo;
-  $("camera-live").textContent = demo ? "예시 표정 신호" : status === "ready" ? count + " 랜드마크" : status === "missing" ? "얼굴을 찾는 중" : "기준 표정 측정";
+  $("camera-live").textContent = demo ? "예시 표정 신호" : status === "ready" ? count + " 랜드마크" : status === "missing" ? "얼굴을 찾는 중" : "표정 모델 준비";
   $("camera-placeholder-title").textContent = demo ? "카메라 없이 연습 흐름 체험" : status === "loading" ? "카메라와 분석 모델을 준비 중" : "카메라가 꺼져 있어요";
   $("camera-placeholder-text").textContent = demo ? "예시 수치가 정서 지도와 타임라인에 표시돼요." : status === "loading" ? "카메라 권한을 허용해 주세요." : "카메라를 켜고 정면을 바라봐 주세요.";
   $("camera-toggle").textContent = live || status === "loading" ? "카메라 끄기" : "카메라 켜기";
   $("camera-toggle").disabled = demo || Boolean(activeTake);
-  $("recalibrate").disabled = !live || Boolean(activeTake);
   const messages = {
-    off: "대기", loading: "연결 중", calibrating: "입과 눈썹에 힘을 빼고 정면을 보세요 " + (count ?? 0) + "/30",
-    ready: "기준 측정 완료", missing: "얼굴을 찾는 중", failed: "분석 중단"
+    off: "대기", loading: "표정 모델 다운로드·준비 중",
+    ready: "EmotiEffNet-B0 분석 중", missing: "얼굴을 찾는 중", failed: "분석 중단"
   };
   $("camera-status").textContent = demo ? "예시 모드" : messages[status];
   if (status === "failed") message("얼굴 분석이 중단됐어요. 카메라를 다시 켜 주세요.", true);
@@ -169,7 +143,6 @@ function renderControls() {
   $("reset-open").disabled = busy;
   $("settings-open").disabled = busy;
   $("mode-badge").replaceChildren(el("i"), document.createTextNode(demo ? "예시 체험" : key ? "Gemini 키 적용됨" : "연습 준비"));
-  renderCalibration();
 }
 
 function renderStep() {
@@ -184,30 +157,20 @@ function renderStep() {
 }
 
 function renderSignals() {
-  const diagnostics = frame?.diagnostics;
-  $("expression-debug-status").textContent = demo ? "예시 모드입니다. 실제 얼굴 측정은 예시 나가기를 누른 뒤 카메라를 켜 주세요."
-    : diagnostics ? "입꼬리 좌표의 차이값은 +가 하강, −가 상승이에요."
-    : "카메라를 켜고 기준 표정을 측정해 주세요.";
-  for (const [name, cells] of diagnosticCells) {
-    const value = diagnostics?.[name];
-    const valid = Number.isFinite(value?.current) && Number.isFinite(value?.reference);
-    const values = valid ? [value.current, value.reference, value.current - value.reference] : [];
-    cells.forEach((cell, index) => { cell.textContent = valid ? values[index].toFixed(3) : "—"; });
-  }
   const signed = value => (value >= 0 ? "+" : "") + value.toFixed(2);
   const measured = frame && Number.isFinite(frame.valence) && Number.isFinite(frame.arousal);
   $("valence").textContent = measured ? signed(frame.valence) : "—";
   $("arousal").textContent = measured ? signed(frame.arousal) : "—";
-  $("signal-name").textContent = frame?.uncertain ? "판단 보류" : frame ? (demo ? "예시 " : "") + labels[frame.emotion] : "측정 대기";
+  $("signal-name").textContent = frame?.uncertain ? "혼합 · " + frame.candidates.map(name => labels[name]).join(" / ") : frame ? (demo ? "예시 " : "") + labels[frame.emotion] : "측정 대기";
   $("score-method").textContent = frame?.uncertain
-    ? "등록한 표정과 차이가 크거나 후보가 비슷해 판단을 보류했어요. 같은 각도에서 표정을 잠깐 유지해 주세요."
-    : frame?.personal ? "등록 표정과의 유사도 · 감정 확률과 다를 수 있어요." : "공통 규칙 추정 점수 · 감정 확률과 다를 수 있어요.";
+    ? "후보가 비슷해요. 분류 점수는 그대로 표시하며 대표 표정은 보류해요."
+    : demo ? "미리 준비된 예시 수치예요." : "사전학습 모델의 8종 분류 점수 · 실제 감정과 다를 수 있어요.";
   $("affect-chart").setAttribute("aria-label", measured ? "정서 지도. Valence " + signed(frame.valence) + ", Arousal " + signed(frame.arousal) : "측정 대기 중인 2차원 정서 지도");
   for (const name of Object.keys(labels)) {
-    const score = frame && !frame.uncertain ? Math.round((frame.scores[name] ?? 0) * 100) : null;
+    const score = frame ? (frame.scores[name] ?? 0) * 100 : null;
     $("signal-" + name).value = score ?? 0;
-    $("signal-" + name).setAttribute("aria-valuetext", score === null ? frame?.uncertain ? "판단 보류" : "측정 대기" : String(score));
-    $("score-" + name).textContent = score === null ? "—" : String(score);
+    $("signal-" + name).setAttribute("aria-valuetext", score === null ? frame?.uncertain ? "판단 보류" : "측정 대기" : score.toFixed(1) + "%");
+    $("score-" + name).textContent = score === null ? "—" : score < .1 ? "<0.1" : score.toFixed(1);
   }
   drawAffect($("affect-chart"), measured ? frame : null);
 }
@@ -426,21 +389,8 @@ $("camera-toggle").onclick = async () => {
   try { await vision.start(); }
   catch (error) { message(error.message, true); }
 };
-$("recalibrate").onclick = () => vision.recalibrate();
-$("profile-record").onclick = async () => {
-  if (busy || activeTake || demo || vision.registration) return;
-  if (vision.status === "failed") vision.stop();
-  if (vision.status === "off") {
-    try { await vision.start(); }
-    catch (error) { message(error.message, true); }
-    return;
-  }
-  vision.register($("profile-label").value);
-};
-$("profile-clear").onclick = () => { vision.clearProfile(); renderControls(); };
-
 $("take-start").onclick = () => {
-  if (!state.script || activeTake || state.takes.length >= 2 || busy || vision.registration || (!demo && vision.status !== "ready")) return;
+  if (!state.script || activeTake || state.takes.length >= 2 || busy || (!demo && vision.status !== "ready")) return;
   activeTake = { started: performance.now(), samples: [], segments: [{ line: 0, start: 0, end: null }] };
   reflectionSamples = null;
   currentLine = 0;
@@ -590,15 +540,6 @@ for (const [name, label] of Object.entries(labels)) {
   $("signals").append(item);
 }
 
-for (const [name, label] of Object.entries(diagnosticNames)) {
-  const row = el("tr");
-  const heading = el("th", label);
-  heading.scope = "row";
-  const cells = Array.from({ length: 3 }, () => el("td", "—"));
-  row.append(heading, ...cells);
-  $("expression-debug").querySelector("tbody").append(row);
-  diagnosticCells.set(name, cells);
-}
-
 restoreInputs();
 render();
+if (analysisChanged) message("표정 모델이 변경됐어요. 기존 대본으로 첫 테이크부터 다시 연습해 주세요.");
