@@ -1,0 +1,83 @@
+const MODEL = "gemini-3.5-flash-lite";
+const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent";
+const directions = ["positive", "negative", "neutral", "uncertain"];
+
+const directionSchema = { type: "STRING", enum: directions };
+const schemaObject = properties => ({ type: "OBJECT", properties, required: Object.keys(properties) });
+const string = { type: "STRING" };
+const sceneSchema = schemaObject({
+  title: string,
+  lines: { type: "ARRAY", items: schemaObject({ text: string, direction: directionSchema }) }
+});
+
+export const coachRole = `당신은 ‘쓱 보고, 콕 짚어주는 연기 친구’의 연기 리허설 코치다.
+연기 입문자가 이해하기 쉬운 한국어로 짧고 구체적으로 답한다.
+연기 단계에서는 사용자가 지정한 장면 의도를 바탕으로 대사와 표정의 관계를 해석한다.
+대사와 표정의 차이가 의도에 맞으면 그 표현을 살릴 방법을 제안한다. 의도와 어긋나면 다음 테이크에서 바꿔볼 행동 한 가지를 제안한다.
+소감 단계에서 불일치가 감지되면 연습 중 어려웠던 부분을 부드럽게 묻는다. 사용자가 자신의 감정이나 경험을 설명하면 그 설명을 우선한다.
+부담을 표현하면 격려형으로 짧은 준비 연습을 제안한다. 특정 표현을 다듬고 싶어 하면 코칭형으로 대사와 동작을 짚어준다.
+측정값이 없거나 판단이 보류되면 대사, 장면 의도, 소감에 근거해 답한다.
+표정 분석은 관찰된 움직임의 추정값이다. 실제 감정, 연기 실력, 정신건강 상태를 단정하지 않는다.
+측정하지 않은 표정이나 동작을 관찰했다고 말하지 않는다.`;
+
+export function coachingPrompt(phase, analysis) {
+  return coachRole + "\n\n[현재 분석 상태]\n단계 = " + phase
+    + "\n표정에서 추정한 대표 감정 = " + (analysis.currentEmotion ?? "측정 없음")
+    + "\nValence = " + (analysis.valence ?? "측정 없음")
+    + "\nArousal = " + (analysis.arousal ?? "측정 없음")
+    + "\n표정과 텍스트의 불일치 여부 = " + (analysis.isIncongruent ?? "판단 보류");
+}
+
+async function generate(key, instruction, userInput, schema) {
+  if (!key) throw new Error("Gemini 설정에서 개인 API 키를 먼저 입력해 주세요.");
+  const body = {
+    systemInstruction: { parts: [{ text: instruction }] },
+    contents: [{ role: "user", parts: [{ text: JSON.stringify(userInput) }] }],
+    generationConfig: { maxOutputTokens: 1600 }
+  };
+  if (schema) Object.assign(body.generationConfig, { responseMimeType: "application/json", responseSchema: schema });
+  let response;
+  try {
+    response = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(35000)
+    });
+  } catch (error) {
+    throw new Error(error.name === "TimeoutError" ? "Gemini 응답 시간이 초과됐어요. 다시 시도해 주세요." : "Gemini에 연결하지 못했어요. 연결 상태를 확인해 주세요.");
+  }
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => ({}));
+    const reason = errorBody.error?.details?.find(detail => typeof detail.reason === "string")?.reason;
+    if ([401, 403].includes(response.status) || reason === "API_KEY_INVALID") throw new Error("Gemini 키 또는 API 사용 권한을 확인해 주세요.");
+    if (response.status === 429) throw new Error("Gemini 사용 한도에 도달했어요. 잠시 뒤 다시 시도해 주세요.");
+    throw new Error("Gemini 요청을 처리하지 못했어요. 다시 시도해 주세요.");
+  }
+  const data = await response.json();
+  const text = data.candidates?.[0]?.content?.parts?.filter(part => !part.thought).map(part => part.text ?? "").join("").trim();
+  if (!text) throw new Error("Gemini가 사용할 수 있는 응답을 보내지 않았어요. 내용을 바꿔 다시 시도해 주세요.");
+  if (!schema) return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("응답 형식을 확인하지 못했어요. 다시 요청해 주세요.");
+  }
+}
+
+export async function makeScene(key, situation, intent, original) {
+  const output = await generate(key, "한국어 영상 연기 입문자의 15초짜리 1인 대본을 작성한다. 짧고 말하기 쉬운 대사를 3~4개 만든다. 각 대사 자체의 정서 방향을 분류한다. 등장인물이 숨기는 감정은 대사 자체의 방향으로 분류하지 않는다. 제공된 원본이 있으면 같은 상황의 다른 표현을 제안한다.", { situation, intent, original }, sceneSchema);
+  if (typeof output.title !== "string" || !output.title.trim() || !Array.isArray(output.lines) || output.lines.length < 3 || output.lines.length > 4 || output.lines.some(line => typeof line.text !== "string" || !line.text.trim() || !directions.includes(line.direction))) {
+    throw new Error("완성된 대본을 받지 못했어요. 다시 요청해 주세요.");
+  }
+  return { title: output.title.trim(), lines: output.lines.map(line => ({ text: line.text.trim(), direction: line.direction })), situation, intent };
+}
+
+export async function classify(key, reflection) {
+  const output = await generate(key, "사용자가 말한 연습 소감의 정서 방향만 분류한다. 뜻이 모호하면 uncertain을 사용한다.", { reflection }, schemaObject({ direction: directionSchema }));
+  return directions.includes(output.direction) ? output.direction : "uncertain";
+}
+
+export function coach(key, prompt, context) {
+  return generate(key, prompt, context);
+}

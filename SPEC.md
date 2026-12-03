@@ -69,7 +69,7 @@ TakeMate는 첫 촬영을 준비하는 연기 입문자가 짧은 대본을 만�
 
 ## 구현과 배포
 
-정적 HTML·JavaScript 앱으로 구현하고, MediaPipe Face Landmarker와 Chart.js를 사용한다. GitHub Pages의 게시 소스는 앱 완성 후 `main`의 루트로 설정한다. 진입점은 `index.html`로 두고 자원 경로에는 저장소 경로 아래에서 동작하는 상대 경로를 사용한다. 배포 후 HTTPS 주소에서 웹캠 권한, 사용자 키로 Gemini 호출, 두 테이크 비교가 동작하는지 확인한다. [GitHub Pages 게시 소스 설정](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+정적 HTML·CSS·JavaScript 앱으로 구현하고, MediaPipe Face Landmarker와 Canvas를 사용한다. GitHub Pages의 게시 소스는 `main`의 루트로 설정한다. 진입점은 `index.html`로 두고 자원 경로에는 저장소 경로 아래에서 동작하는 상대 경로를 사용한다. 배포 후 HTTPS 주소에서 웹캠 권한, 사용자 키로 Gemini 호출, 두 테이크 비교가 동작하는지 확인한다. [GitHub Pages 게시 소스 설정](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 
 구현 순서는 대본과 화면 흐름, 웹캠 분석과 대사 구간 기록, AI 피드백, 두 테이크 비교, GitHub Pages 실행 확인 순으로 진행한다.
 

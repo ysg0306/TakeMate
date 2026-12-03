@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="대본을 만들고 표정 피드백을 받아 다시 연기하는 TakeMate 연습실">
+<title>TakeMate | 쓱 보고, 콕 짚어주는 연기 친구</title>
+<link rel="stylesheet" href="./styles.css">
+<script type="module" src="./src/app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="shell top-inner">
+    <a class="brand" href="./" aria-label="TakeMate 홈"><span class="brand-icon" aria-hidden="true">▧</span>Take<span>Mate</span></a>
+    <div class="top-actions">
+      <span id="mode-badge" class="mode-badge"><i></i> 연습 준비</span>
+      <button type="button" id="settings-open" class="button compact outline">⚙ <span>Gemini 설정</span></button>
+    </div>
+  </div>
+</header>
+<main class="shell">
+  <section class="hero">
+    <div>
+      <h1>쓱 보고, 콕 짚어주는<br><em>연기 친구</em></h1>
+      <p>짧은 대본을 만들고, 표정 피드백을 받아 같은 장면을 다시 연기해 보세요.</p>
+      <button id="demo-start" type="button" class="button hero-button">▷ 예시로 체험하기</button>
+    </div>
+    <div class="hero-art" aria-hidden="true"><div class="art-plate"><div class="art-top"></div><div class="art-play">▸</div><div class="art-line"></div></div><div class="spark spark-one">✦</div><div class="spark spark-two">✧</div></div>
+  </section>
+
+  <ol class="steps" aria-label="연습 진행">
+    <li id="step-script" class="active"><span>1</span> 대본 준비</li>
+    <li id="step-take"><span>2</span> 첫 테이크</li>
+    <li id="step-coach"><span>3</span> 피드백</li>
+    <li id="step-compare"><span>4</span> 재연기·비교</li>
+  </ol>
+  <div id="demo-note" class="notice" hidden>예시 체험 중입니다. 표정 수치와 코칭은 미리 준비된 예시이며 카메라와 Gemini를 사용하지 않습니다. <button type="button" id="demo-exit" class="text-button">예시 나가기</button></div>
+  <p id="global-status" class="global-status" role="status" hidden></p>
+
+  <div class="workbench">
+    <section class="panel scene" aria-labelledby="scene-title">
+      <div class="panel-head"><div><h2 id="scene-title">장면 대본</h2><p>연기할 상황과 표현 의도를 적어 주세요.</p></div><span class="panel-icon" aria-hidden="true">▤</span></div>
+      <form id="scene-form" class="form-stack">
+        <label for="situation">상황</label>
+        <textarea id="situation" rows="2" maxlength="500" placeholder="예. 오디션에서 떨어진 뒤 친구를 만난다" required></textarea>
+        <label for="intent">표현 의도</label>
+        <input id="intent" maxlength="160" placeholder="예. 속상하지만 괜찮은 척하기" required>
+        <button id="generate" class="button primary" type="submit">✦ 대본 만들기</button>
+      </form>
+      <div id="script" class="script" aria-live="polite"></div>
+      <div id="take-controls" class="take-controls">
+        <button type="button" class="button primary" id="take-start" disabled>연기 시작</button>
+        <button type="button" class="button outline" id="take-next" hidden>다음 대사</button>
+        <button type="button" class="button outline" id="take-end" hidden>연기 종료</button>
+      </div>
+    </section>
+    <section class="panel studio" aria-labelledby="studio-title">
+      <div class="panel-head"><div><h2 id="studio-title">웹캠 스튜디오</h2><p>표정 분석은 이 브라우저에서 진행돼요.</p></div><span class="panel-icon" aria-hidden="true">◉</span></div>
+      <div class="camera-frame">
+        <video id="camera-video" muted playsinline hidden></video><canvas id="landmarks" hidden aria-hidden="true"></canvas>
+        <div id="camera-placeholder" class="camera-placeholder">
+          <div class="focus-frame"><span aria-hidden="true">◉</span></div>
+          <strong id="camera-placeholder-title">카메라가 꺼져 있어요</strong>
+          <p id="camera-placeholder-text">카메라를 켜고 정면을 바라봐 주세요.</p>
+        </div>
+        <span id="camera-live" class="camera-live" hidden></span>
+      </div>
+      <div class="camera-tools">
+        <button type="button" id="camera-toggle" class="button outline">카메라 켜기</button>
+        <button type="button" id="recalibrate" class="button subtle" disabled>기준 다시 측정</button>
+        <span id="camera-status" role="status">대기</span>
+      </div>
+      <div class="signal-head"><h3>표정 신호</h3><span id="signal-name">측정 대기</span></div>
+      <div id="signals" class="signals" aria-label="표정 추정 점수"></div>
+    </section>
+    <section class="panel map" aria-labelledby="map-title">
+      <div class="panel-head"><div><h2 id="map-title">2D 정서 지도</h2><p>Russell의 Valence–Arousal 모델</p></div><span class="panel-icon" aria-hidden="true">⊕</span></div>
+      <div class="affect-ranges"><div><small>Valence</small><strong id="valence">—</strong></div><div><small>Arousal</small><strong id="arousal">—</strong></div></div>
+      <canvas id="affect-chart" class="affect-chart" role="img" aria-label="측정 대기 중인 2차원 정서 지도"></canvas>
+      <p class="fine">얼굴 움직임에 기반한 추정값이에요.</p>
+    </section>
+    <section class="panel coach" aria-labelledby="coach-title">
+      <div class="panel-head"><div><h2 id="coach-title">연기 코치</h2><p>다음 테이크에서 바꿔볼 한 가지</p></div><span class="panel-icon" aria-hidden="true">✦</span></div>
+      <div id="match" class="match" data-kind="idle"><span>대사·표정 비교</span><strong>테이크 대기</strong></div>
+      <div id="chat" class="chat" aria-live="polite"><p class="empty">첫 테이크를 마치면 이곳에 피드백이 표시돼요.</p></div>
+      <button id="feedback-retry" type="button" class="button outline compact" hidden>피드백 다시 요청</button>
+      <form id="chat-form" class="chat-form">
+        <label class="sr-only" for="reflection">연습 소감</label>
+        <input id="reflection" maxlength="500" placeholder="연습하면서 느낀 점을 적어 주세요" disabled required>
+        <button id="reflection-send" class="button primary" type="submit" disabled>전송</button>
+      </form>
+      <div class="tool-buttons">
+        <button id="warmup" type="button" class="button subtle" disabled>짧은 연습 추천</button>
+        <button id="variation" type="button" class="button subtle" disabled>변형 대사 생성</button>
+      </div>
+      <div id="tool-output" class="tool-output" hidden></div>
+      <details class="prompt"><summary>AI 요청에 반영된 분석 변수</summary><pre id="prompt-preview">피드백 요청 후 표시됩니다.</pre></details>
+    </section>
+    <section class="panel timeline" aria-labelledby="timeline-title">
+      <div class="panel-head"><div><h2 id="timeline-title">테이크 타임라인</h2><p>같은 대사에서 표정 신호가 어떻게 달라졌는지 비교하세요.</p></div><label class="sr-only" for="line-select">비교할 대사</label><select id="line-select" disabled><option value="">모든 대사</option></select></div>
+      <div class="chart-legend" aria-hidden="true"><span><i></i> Valence</span><span><i></i> Arousal</span></div>
+      <div id="timeline-empty" class="timeline-empty">첫 테이크를 시작하면 그래프가 표시돼요.</div>
+      <div id="timeline-charts" class="timeline-charts" hidden>
+        <div id="chart-wrap-1"><h3>테이크 1</h3><canvas id="timeline-1" role="img" aria-label="첫 번째 테이크 V/A 타임라인"></canvas></div>
+        <div id="chart-wrap-2" hidden><h3>테이크 2</h3><canvas id="timeline-2" role="img" aria-label="두 번째 테이크 V/A 타임라인"></canvas></div>
+      </div>
+      <ul id="events" class="events" aria-label="연습 활동"></ul>
+    </section>
+  </div>
+  <footer><p>얼굴 영상은 브라우저에서 처리돼요. 표정 분석은 실제 감정이나 연기 능력을 판정하지 않으며 전문 의료·심리상담을 대체할 수 없어요.</p><button type="button" id="reset-open" class="text-button">세션 초기화</button></footer>
+</main>
+<dialog id="settings">
+  <form id="settings-form" class="form-stack">
+    <div class="dialog-head"><h2>Gemini 설정</h2><button type="button" id="settings-close" class="button subtle compact" aria-label="닫기">✕</button></div>
+    <p>개인 API 키를 입력하면 대본 생성과 피드백을 사용할 수 있어요. 키는 현재 페이지에서만 사용돼요.</p>
+    <label for="api-key">Gemini API 키</label>
+    <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="API 키 입력">
+    <p class="fine">Gemini에는 입력한 텍스트와 표정 분석 요약만 전달돼요.</p>
+    <button class="button primary" type="submit">적용</button>
+  </form>
+</dialog>
+<dialog id="reset-dialog">
+  <div class="form-stack">
+    <h2>세션 초기화</h2><p>현재 대본, 테이크와 피드백 기록을 삭제하고 카메라를 끕니다.</p>
+    <div class="dialog-actions"><button type="button" id="reset-cancel" class="button outline">취소</button><button type="button" id="reset-confirm" class="button primary">초기화</button></div>
+  </div>
+</dialog>
+</body>
+</html>
