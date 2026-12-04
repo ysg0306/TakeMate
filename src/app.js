@@ -1,4 +1,5 @@
 import { labels, round, summary } from "./affect.js?v=face-seven-1";
+import { formattedText } from "./format.js?v=bold-1";
 import { drawAffect, drawTimeline } from "./charts.js?v=voice-1";
 import { Voice } from "./voice.js?v=short-voice-1";
 import { toneLabel, voiceSummary, voiceLabels } from "./voice-math.js?v=korean-1";
@@ -222,7 +223,7 @@ function renderCoach() {
   area.replaceChildren();
   for (const item of state.messages) {
     const bubble = el("article", undefined, "bubble " + (item.kind === "user" ? "user" : ""));
-    bubble.append(el("small", item.speaker), el("div", item.text));
+    bubble.append(el("small", item.speaker), item.kind === "user" ? el("div", item.text) : formattedText(item.text));
     area.append(bubble);
   }
   if (!area.childElementCount) area.append(el("p", state.takes.length ? "피드백을 기다리고 있어요." : "첫 테이크를 마치면 이곳에 피드백이 표시돼요.", "empty"));
@@ -256,7 +257,7 @@ function renderTimeline(full = false) {
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", "테이크 " + (index + 1) + " V/A 타임라인");
       card.append(canvas);
-      const feedback = el("p", take.feedback ?? (take.feedbackFailed ? "피드백을 받지 못했어요. 다시 요청할 수 있어요." : take === activeTake ? "연기가 끝나면 피드백을 요청해요." : "피드백 대기 중"), "take-feedback");
+      const feedback = formattedText(take.feedback ?? (take.feedbackFailed ? "피드백을 받지 못했어요. 다시 요청할 수 있어요." : take === activeTake ? "연기가 끝나면 피드백을 요청해요." : "피드백 대기 중"), "p", "take-feedback");
       card.append(feedback);
       if (take.feedbackFailed) {
         const retry = el("button", "테이크 " + (index + 1) + " 피드백 재시도", "button outline compact");
@@ -561,7 +562,7 @@ $("warmup").onclick = () => {
         feedback: state.messages.findLast(item => item.kind === "feedback")?.text,
         voice: voiceSummary(state.takes.at(-1).voiceSamples ?? [])
       }, state.messages);
-    $("tool-output").replaceChildren(el("p", reply));
+    $("tool-output").replaceChildren(formattedText(reply, "p"));
     $("tool-output").hidden = false;
     logChat("tool", "짧은 연습 추천", reply);
     logEvent("짧은 연습 추천");
