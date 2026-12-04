@@ -1,9 +1,9 @@
-import { labels, demoEstimate, round, summary } from "./affect.js?v=emotieff-1";
+import { labels, demoEstimate, round, summary } from "./affect.js?v=face-seven-1";
 import { drawAffect, drawTimeline } from "./charts.js?v=voice-1";
 import { Voice } from "./voice.js?v=korean-1";
 import { toneLabel, voiceSummary, voiceLabels } from "./voice-math.js?v=korean-1";
-import { Vision } from "./vision.js?v=emotieff-1";
-import { classify, coach, coachingPrompt, makeScene } from "./gemini.js?v=korean-1";
+import { Vision } from "./vision.js?v=face-seven-1";
+import { classify, coach, coachingPrompt, makeScene } from "./gemini.js?v=face-seven-1";
 
 const $ = id => document.getElementById(id);
 const storageKey = "takemate.session.v1";
@@ -218,7 +218,7 @@ function renderSignals() {
   $("signal-name").textContent = frame?.uncertain ? "혼합 · " + frame.candidates.map(name => labels[name]).join(" / ") : frame ? (demo ? "예시 " : "") + labels[frame.emotion] : "측정 대기";
   $("score-method").textContent = frame?.uncertain
     ? "후보가 비슷해요. 분류 점수는 그대로 표시하며 대표 표정은 보류해요."
-    : demo ? "미리 준비된 예시 수치예요." : "사전학습 모델의 8종 분류 점수 · 실제 감정과 다를 수 있어요.";
+    : demo ? "미리 준비된 예시 수치예요." : "표정 7종 표시 · 원래 분류 점수 유지 · 실제 감정과 다를 수 있어요.";
   const audible = currentVoice();
   $("affect-chart").setAttribute("aria-label", (measured ? "표정 Valence " + signed(frame.valence) + ", Arousal " + signed(frame.arousal) : "표정 측정 대기") + (audible ? ". 목소리 Valence " + signed(audible.valence) + ", Arousal " + signed(audible.arousal) : ". 목소리 측정 대기"));
   for (const name of Object.keys(labels)) {

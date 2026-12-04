@@ -1,6 +1,6 @@
 export const labels = {
   joy: "기쁨", sadness: "슬픔", surprise: "놀람", anger: "분노",
-  tension: "두려움", calm: "중립", disgust: "혐오", contempt: "경멸"
+  tension: "두려움", calm: "중립", disgust: "혐오"
 };
 export const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 export const round = value => Number(value.toFixed(3));
@@ -21,7 +21,9 @@ export function modelOutput(output) {
   const weights = Array.from(output.slice(0, 8), value => Math.exp(value - peak));
   const total = weights.reduce((sum, value) => sum + value, 0);
   return {
-    scores: Object.fromEntries(modelOrder.map((name, index) => [name, weights[index] / total])),
+    // Preserve the pretrained eight-way probabilities; omit contempt without
+    // redistributing its mass or changing the model's native output indices.
+    scores: Object.fromEntries(modelOrder.map((name, index) => [name, weights[index] / total]).filter(([name]) => name in labels)),
     valence: clamp(output[8], -1, 1),
     arousal: clamp(output[9], -1, 1)
   };
@@ -59,6 +61,6 @@ export function demoEstimate(take, line, elapsed) {
   const valence = clamp((take === 1 ? [-.68, -.42, -.37] : [-.52, -.29, -.2])[line % 3] + Math.sin(elapsed * 2) * .05, -1, 1);
   const arousal = clamp((take === 1 ? [.56, .42, .22] : [.38, .29, .1])[line % 3] + Math.cos(elapsed * 3) * .04, -1, 1);
   const emotion = line === 2 && take === 2 ? "calm" : take === 1 ? "tension" : "sadness";
-  const weights = Object.fromEntries(Object.keys(labels).map(key => [key, key === emotion ? .72 : .04]));
+  const weights = Object.fromEntries(Object.keys(labels).map(key => [key, key === emotion ? .72 : .28 / (Object.keys(labels).length - 1)]));
   return { valence, arousal, emotion, scores: weights };
 }

@@ -1,4 +1,4 @@
-import { modelOutput } from "./affect.js?v=emotieff-1";
+import { modelOutput } from "./affect.js?v=face-seven-1";
 
 const RUNTIME = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
 const SIZE = 224;

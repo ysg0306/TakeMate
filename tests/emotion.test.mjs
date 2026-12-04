@@ -4,18 +4,32 @@ import { labels, modelOrder, modelOutput, smooth, summary } from "../src/affect.
 import { faceBounds, rgbTensor } from "../src/emotion.js";
 import { Vision } from "../src/vision.js";
 
-test("output logits follow the upstream eight-class order and sum to one", () => {
+test("native output indices stay intact while seven visible probabilities remain unmodified", () => {
   modelOrder.forEach((name, index) => {
     const output = new Float32Array(10);
     output[index] = 8;
     output[8] = -.4;
     output[9] = .7;
     const result = modelOutput(output);
-    assert.equal(smooth([result]).emotion, name);
-    assert(Math.abs(Object.values(result.scores).reduce((a, b) => a + b) - 1) < 1e-6);
+    assert.equal(smooth([result]).emotion, name === "contempt" ? null : name);
+    assert.equal(result.scores.contempt, undefined);
+    assert.equal(Object.keys(result.scores).length, 7);
+    const retainedMass = Object.values(result.scores).reduce((a, b) => a + b);
+    const expectedMass = name === "contempt" ? 7 / (Math.exp(8) + 7) : (Math.exp(8) + 6) / (Math.exp(8) + 7);
+    assert(Math.abs(retainedMass - expectedMass) < 1e-6);
     assert(Math.abs(result.valence + .4) < 1e-6);
     assert(Math.abs(result.arousal - .7) < 1e-6);
   });
+});
+
+test("excluded contempt never becomes joy or enters the coaching summary", () => {
+  const result = smooth([modelOutput([0, 10, 0, 0, 0, 0, 0, 0, -.3, .2])]);
+  assert.equal(result.emotion, null);
+  assert(result.uncertain);
+  assert(result.scores.joy < .001);
+  assert.equal(labels.contempt, undefined);
+  const report = summary(Array.from({ length: 4 }, () => ({ ...result, emotion: "contempt" })), "negative");
+  assert.equal(report.currentEmotion, null);
 });
 
 test("ambiguous logits retain every probability and continuous V/A", () => {

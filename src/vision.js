@@ -1,5 +1,5 @@
-import { smooth } from "./affect.js?v=emotieff-1";
-import { FaceEmotion, faceBounds } from "./emotion.js?v=emotieff-1";
+import { smooth } from "./affect.js?v=face-seven-1";
+import { FaceEmotion, faceBounds } from "./emotion.js?v=face-seven-1";
 
 const PACKAGE = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";

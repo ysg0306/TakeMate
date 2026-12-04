@@ -6,7 +6,7 @@
 <meta name="description" content="대본을 만들고 표정 피드백을 받아 다시 연기하는 TakeMate 연습실">
 <title>TakeMate | 쓱 보고, 콕 짚어주는 연기 친구</title>
 <link rel="stylesheet" href="./styles.css">
-<script type="module" src="./src/app.js?v=korean-1"></script>
+<script type="module" src="./src/app.js?v=face-seven-1"></script>
 </head>
 <body>
 <header class="topbar">
@@ -72,9 +72,9 @@
       </div>
       <div class="signal-head"><h3>표정 분류 점수 (%)</h3><span id="signal-name">측정 대기</span></div>
       <div id="signals" class="signals" aria-label="표정 추정 점수"></div>
-      <p id="score-method" class="fine">사전학습 모델의 8종 분류 점수</p>
+      <p id="score-method" class="fine">사전학습 모델의 표정 7종 표시</p>
       <details class="prompt"><summary>분석 모델 정보</summary>
-        <p class="fine">EmotiEffNet-B0가 얼굴 이미지에서 표정 8종과 V/A를 추정해요. 개인 표정 등록 없이 사용할 수 있어요. 두려움은 모델의 Fear 항목이며, 긴장 자체를 측정하는 항목과는 차이가 있어요.</p>
+        <p class="fine">EmotiEffNet-B0의 표정 출력 중 7종과 V/A를 표시해요. 원래 모델의 분류 점수를 유지하므로 표시 점수의 합은 100% 미만일 수 있어요. 개인 표정 등록 없이 사용할 수 있어요. 두려움은 모델의 Fear 항목이며, 긴장 자체를 측정하는 항목과는 차이가 있어요.</p>
         <a class="text-button" href="https://github.com/sb-ai-lab/EmotiEffLib" target="_blank" rel="noopener noreferrer">모델 출처</a>
       </details>
       <div class="voice-panel">
