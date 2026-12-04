@@ -20,6 +20,20 @@ export const coachRole = `당신은 ‘쓱 보고, 콕 짚어주는 연기 친�
 표정 분석은 관찰된 움직임의 추정값이다. 실제 감정, 연기 실력, 정신건강 상태를 단정하지 않는다.
 측정하지 않은 표정이나 동작을 관찰했다고 말하지 않는다.`;
 
+export function conversationTurns(messages) {
+  const turns = [];
+  for (const item of messages.slice(-12)) {
+    if (!item.text?.trim()) continue;
+    const role = item.kind === "user" ? "user" : "model";
+    if (!turns.length && role === "model") continue;
+    const text = item.text.slice(0, 2500);
+    const previous = turns.at(-1);
+    if (previous?.role === role) previous.parts.push({ text });
+    else turns.push({ role, parts: [{ text }] });
+  }
+  return turns;
+}
+
 export function coachingPrompt(phase, analysis) {
   return coachRole + "\n\n[현재 분석 상태]\n단계 = " + phase
     + "\n표정에서 추정한 대표 감정 = " + (analysis.currentEmotion ?? "측정 없음")
@@ -28,11 +42,16 @@ export function coachingPrompt(phase, analysis) {
     + "\n표정과 텍스트의 불일치 여부 = " + (analysis.isIncongruent ?? "판단 보류");
 }
 
-async function generate(key, instruction, userInput, schema) {
+async function generate(key, instruction, userInput, schema, history = []) {
   if (!key) throw new Error("Gemini 설정에서 개인 API 키를 먼저 입력해 주세요.");
+  const contents = history.slice();
+  const current = { text: JSON.stringify(userInput) };
+  const last = contents.at(-1);
+  if (last?.role === "user") contents[contents.length - 1] = { role: "user", parts: [...last.parts, current] };
+  else contents.push({ role: "user", parts: [current] });
   const body = {
     systemInstruction: { parts: [{ text: instruction }] },
-    contents: [{ role: "user", parts: [{ text: JSON.stringify(userInput) }] }],
+    contents,
     generationConfig: { maxOutputTokens: 1600 }
   };
   if (schema) Object.assign(body.generationConfig, { responseMimeType: "application/json", responseSchema: schema });
@@ -78,6 +97,6 @@ export async function classify(key, reflection) {
   return directions.includes(output.direction) ? output.direction : "uncertain";
 }
 
-export function coach(key, prompt, context) {
-  return generate(key, prompt, context);
+export function coach(key, prompt, context, messages = []) {
+  return generate(key, prompt + "\n최근 대화에서 사용자가 설명하거나 정정한 내용을 참고하고 같은 확인 질문의 반복을 줄인다.", context, undefined, conversationTurns(messages));
 }

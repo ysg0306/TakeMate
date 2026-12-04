@@ -833,10 +833,16 @@ progress::-moz-progress-bar {
   background:var(--lav);
 }
 
-.chart-legend span:last-child i {
+.chart-legend span:nth-child(2) i {
   background:var(--mint);
 }
 
+.chart-legend span:nth-child(3) i {
+  background:var(--warn);
+}
+#session-chart-wrap {
+  margin-bottom:15px;
+}
 .timeline-empty {
   display:grid;
   place-items:center;

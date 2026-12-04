@@ -1,7 +1,7 @@
 import { labels, demoEstimate, round, summary } from "./affect.js?v=emotieff-1";
-import { drawAffect, drawTimeline } from "./charts.js";
+import { drawAffect, drawTimeline } from "./charts.js?v=session-loop-2";
 import { Vision } from "./vision.js?v=emotieff-1";
-import { classify, coach, coachingPrompt, makeScene } from "./gemini.js";
+import { classify, coach, coachingPrompt, makeScene } from "./gemini.js?v=session-loop-2";
 
 const $ = id => document.getElementById(id);
 const storageKey = "takemate.session.v1";
@@ -18,7 +18,7 @@ const sampleScript = {
   ]
 };
 
-const empty = () => ({ analysisVersion, script: null, takes: [], messages: [], events: [], prompt: "", match: null, feedbackFailed: false });
+const empty = () => ({ analysisVersion, script: null, takes: [], messages: [], events: [], sessionSamples: [], phase: "대본 준비", prompt: "", match: null, feedbackFailed: false });
 function loadSession() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey));
@@ -34,8 +34,9 @@ let state = loadSession();
 let previousSession = null;
 let demo = false, key = "", busy = false, activeTake = null, currentLine = 0;
 let frame = null, reflectionSamples = null, lastPaint = 0, chartTime = -Infinity;
-let startedAt = performance.now() - (state.events.at(-1)?.elapsed ?? 0) * 1000;
-let previousStartedAt = 0;
+let frameUpdatedAt = 0;
+let startedAt = performance.now() - Math.max(state.events.at(-1)?.elapsed ?? 0, state.sessionSamples.at(-1)?.t ?? 0) * 1000;
+let previousElapsed = 0;
 const vision = new Vision($("camera-video"), $("landmarks"), updateFrame, renderCamera);
 
 function persist() {
@@ -58,7 +59,7 @@ function message(text = "", error = false) {
 }
 
 function logEvent(label) {
-  state.events.push({ label, take: state.takes.length, elapsed: Math.round((performance.now() - startedAt) / 1000) });
+  state.events.push({ label, take: state.takes.length, elapsed: round((performance.now() - startedAt) / 1000) });
   state.events = state.events.slice(-25);
 }
 
@@ -126,10 +127,12 @@ function renderCamera(status = vision.status, count = vision.count) {
 function renderControls() {
   const canRecord = demo || vision.status === "ready";
   const takeCount = state.takes.length;
-  $("take-start").hidden = Boolean(activeTake);
+  $("take-start").hidden = Boolean(activeTake) || takeCount >= 2;
   $("take-start").disabled = busy || !state.script || !canRecord || takeCount >= 2;
   $("take-start").textContent = takeCount ? "같은 대본으로 다시 연기" : "연기 시작";
   $("take-next").hidden = $("take-end").hidden = !activeTake;
+  $("repeat-open").hidden = takeCount < 2 || Boolean(activeTake);
+  $("repeat-open").disabled = busy;
   $("take-next").disabled = !state.script || currentLine >= state.script.lines.length - 1;
   $("generate").disabled = busy || Boolean(activeTake);
   $("situation").disabled = $("intent").disabled = busy || Boolean(activeTake);
@@ -193,7 +196,11 @@ function renderCoach() {
 
 function renderTimeline(full = false) {
   const takes = activeTake ? [...state.takes, activeTake] : state.takes;
-  $("timeline-empty").hidden = Boolean(takes.length);
+  $("timeline-empty").hidden = Boolean(takes.length || state.sessionSamples.length);
+  $("session-chart-wrap").hidden = !state.sessionSamples.length;
+  if (state.sessionSamples.length) {
+    drawTimeline($("session-timeline"), { samples: state.sessionSamples, segments: [] }, "", state.events);
+  }
   $("timeline-charts").hidden = !takes.length;
   $("chart-wrap-2").hidden = takes.length < 2;
   const select = $("line-select");
@@ -203,7 +210,7 @@ function renderTimeline(full = false) {
     select.replaceChildren(new Option("모든 대사", ""));
     state.script?.lines.forEach((_, index) => select.append(new Option("대사 " + (index + 1), String(index))));
     select.value = select.querySelector('option[value="' + value + '"]') ? value : "";
-    $("events").replaceChildren(...state.events.map(event => el("li", event.elapsed + "초 · " + event.label)));
+    $("events").replaceChildren(...state.events.map(event => el("li", event.elapsed.toFixed(1) + "초 · " + event.label)));
   }
   for (let i = 0; i < takes.length; i++) drawTimeline($("timeline-" + (i + 1)), takes[i], select.value);
 }
@@ -220,12 +227,14 @@ function render() {
 }
 
 function sample(time) {
-  return { t: round(time), line: currentLine, valence: Number.isFinite(frame?.valence) ? round(frame.valence) : null, arousal: Number.isFinite(frame?.arousal) ? round(frame.arousal) : null, emotion: frame?.emotion ?? null };
+  const current = demo || performance.now() - frameUpdatedAt < 1500 ? frame : null;
+  return { t: round(time), line: currentLine, valence: Number.isFinite(current?.valence) ? round(current.valence) : null, arousal: Number.isFinite(current?.arousal) ? round(current.arousal) : null, emotion: current?.emotion ?? null };
 }
 
 function updateFrame(next) {
   if (demo) return;
   frame = next;
+  frameUpdatedAt = performance.now();
   if (reflectionSamples && reflectionSamples.length < 600) reflectionSamples.push(sample(0));
   if (!frame || performance.now() - lastPaint > 95) {
     lastPaint = performance.now();
@@ -236,20 +245,27 @@ function updateFrame(next) {
 function seconds() { return round((performance.now() - activeTake.started) / 1000); }
 
 function tick() {
-  if (!activeTake) return;
-  const time = seconds();
+  if (!state.script) return;
+  const elapsed = round((performance.now() - startedAt) / 1000);
   if (demo) {
-    frame = demoEstimate(state.takes.length + 1, currentLine, time);
+    frame = demoEstimate(Math.min(state.takes.length + 1, 2), currentLine, activeTake ? seconds() : elapsed);
     renderSignals();
   }
-  activeTake.samples.push(sample(time));
-  if (time - chartTime >= .18) {
-    chartTime = time;
-    renderTimeline();
+  if (elapsed - (state.sessionSamples.at(-1)?.t ?? -Infinity) >= 1) {
+    state.sessionSamples.push({ ...sample(elapsed), phase: state.phase });
+    if (Math.floor(elapsed) % 5 === 0) persist();
   }
-  if (time >= 180) {
-    finishTake();
-    message("3분에 도달해 현재 테이크를 마쳤어요.");
+  if (activeTake) {
+    const time = seconds();
+    activeTake.samples.push(sample(time));
+    if (time >= 180) {
+      finishTake();
+      message("3분에 도달해 현재 테이크를 마쳤어요.");
+    }
+  }
+  if (performance.now() - chartTime >= 300) {
+    chartTime = performance.now();
+    renderTimeline();
   }
 }
 setInterval(tick, 180);
@@ -279,6 +295,7 @@ function finishTake() {
   take.duration = take.segments.at(-1).end;
   activeTake = null;
   state.takes.push(take);
+  state.phase = "피드백·소감";
   logEvent("테이크 " + state.takes.length + " 완료");
   render();
   persist();
@@ -308,6 +325,7 @@ async function requestFeedback() {
     persist();
     return;
   }
+  state.phase = "AI 피드백";
   await run("첫 테이크를 살펴보고 있어요.", async () => {
     const take = state.takes[0];
     const segments = take.segments.map(segment => {
@@ -317,7 +335,7 @@ async function requestFeedback() {
     const focus = selectAlignment(segments);
     const prompt = coachingPrompt("연기", focus);
     state.prompt = prompt + "\n\n[대사별 분석 요약]\n" + JSON.stringify(segments, null, 2);
-    const response = demo ? demoFeedback() : await coach(key, prompt, { intent: state.script.intent, segments });
+    const response = demo ? demoFeedback() : await coach(key, prompt, { intent: state.script.intent, segments }, state.messages);
     state.feedbackFailed = false;
     logChat("feedback", demo ? "예시 코치" : "연기 코치", response);
     logEvent("AI 피드백 확인");
@@ -392,6 +410,8 @@ $("camera-toggle").onclick = async () => {
 $("take-start").onclick = () => {
   if (!state.script || activeTake || state.takes.length >= 2 || busy || (!demo && vision.status !== "ready")) return;
   activeTake = { started: performance.now(), samples: [], segments: [{ line: 0, start: 0, end: null }] };
+  state.phase = "테이크 " + (state.takes.length + 1);
+  logEvent(state.phase + " 시작");
   reflectionSamples = null;
   currentLine = 0;
   chartTime = -Infinity;
@@ -416,13 +436,14 @@ $("chat-form").onsubmit = event => {
   const text = $("reflection").value.trim();
   if (!text || !state.takes.length || busy || !ensureKey()) return;
   const measurements = reflectionSamples ? [...reflectionSamples] : [];
+  state.phase = "소감 대화";
   run("소감을 읽고 있어요.", async () => {
     const direction = demo ? "positive" : await classify(key, text);
     const simulated = Array.from({ length: 5 }, () => demoEstimate(1, 0, .4));
     const analysis = summary(demo ? simulated : measurements, direction);
     const prompt = coachingPrompt("소감", analysis);
     const result = demo ? "연습하면서 특히 어렵게 느껴진 대사가 있었나요? 다시 시작하기 부담스럽다면 첫 문장만 천천히 한 번 읽어 보세요."
-      : await coach(key, prompt, { reflection: text, intent: state.script.intent, previousFeedback: state.messages.findLast(item => item.kind === "feedback")?.text });
+      : await coach(key, prompt, { reflection: text, intent: state.script.intent, previousFeedback: state.messages.findLast(item => item.kind === "feedback")?.text }, state.messages);
     const kind = analysis.isIncongruent === true ? "mismatch" : analysis.isIncongruent === false ? "aligned" : "unknown";
     state.match = { kind, label: kind === "mismatch" ? "소감·표정 불일치 관찰" : kind === "aligned" ? "소감·표정 방향 일치" : "소감·표정 판단 보류" };
     state.prompt = prompt;
@@ -436,6 +457,7 @@ $("chat-form").onsubmit = event => {
 
 $("warmup").onclick = () => {
   if (!ensureKey()) return;
+  state.phase = "준비 연습";
   run("짧은 연습을 골라 보고 있어요.", async () => {
     const prompt = coachingPrompt("연기", summary(state.takes.at(-1).samples, "uncertain"));
     state.prompt = prompt;
@@ -444,7 +466,7 @@ $("warmup").onclick = () => {
         intent: state.script.intent, lines: state.script.lines,
         reflection: state.messages.findLast(item => item.kind === "user")?.text,
         feedback: state.messages.findLast(item => item.kind === "feedback")?.text
-      });
+      }, state.messages);
     $("tool-output").replaceChildren(el("p", reply));
     $("tool-output").hidden = false;
     logChat("tool", "짧은 연습 추천", reply);
@@ -454,6 +476,7 @@ $("warmup").onclick = () => {
 
 $("variation").onclick = () => {
   if (!ensureKey()) return;
+  state.phase = "대사 변형";
   run("같은 상황의 다른 표현을 만들고 있어요.", async () => {
     const source = state.script;
     const script = demo ? { ...source, title: "다른 말로 건네기", lines: [
@@ -479,7 +502,7 @@ $("demo-start").onclick = () => {
   if (busy || activeTake || demo) return;
   vision.stop();
   previousSession = state;
-  previousStartedAt = startedAt;
+  previousElapsed = (performance.now() - startedAt) / 1000;
   demo = true;
   applyScript(sampleScript);
   restoreInputs();
@@ -496,7 +519,7 @@ $("demo-exit").onclick = () => {
   activeTake = null;
   currentLine = 0;
   frame = null;
-  startedAt = previousStartedAt;
+  startedAt = performance.now() - previousElapsed * 1000;
   $("tool-output").hidden = true;
   $("tool-output").replaceChildren();
   $("reflection").value = "";
@@ -508,6 +531,17 @@ $("demo-exit").onclick = () => {
 
 $("reset-open").onclick = () => { if (!busy) $("reset-dialog").showModal(); };
 $("reset-cancel").onclick = () => $("reset-dialog").close();
+$("repeat-open").onclick = () => {
+  if (!busy && !activeTake && state.script) $("repeat-dialog").showModal();
+};
+$("repeat-cancel").onclick = () => $("repeat-dialog").close();
+$("repeat-confirm").onclick = () => {
+  if (busy || activeTake || !state.script) return;
+  $("repeat-dialog").close();
+  applyScript(state.script);
+  restoreInputs();
+  message("같은 대본으로 새 연습을 준비했어요.");
+};
 $("reset-confirm").onclick = () => {
   if (busy) return;
   $("reset-dialog").close();
@@ -523,7 +557,7 @@ $("reset-confirm").onclick = () => {
 
 $("line-select").onchange = () => renderTimeline();
 window.addEventListener("resize", () => { renderSignals(); renderTimeline(); });
-window.addEventListener("pagehide", () => vision.stop());
+window.addEventListener("pagehide", () => { persist(); vision.stop(); });
 
 for (const [name, label] of Object.entries(labels)) {
   const ticker = el("span", "—");

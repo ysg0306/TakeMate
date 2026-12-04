@@ -64,7 +64,7 @@ export function drawAffect(canvas, frame) {
   ctx.fill();
 }
 
-export function drawTimeline(canvas, take, selectedLine) {
+export function drawTimeline(canvas, take, selectedLine, events = []) {
   const area = surface(canvas);
   if (!area || !take) return;
   const { ctx, width, height } = area;
@@ -90,6 +90,16 @@ export function drawTimeline(canvas, take, selectedLine) {
   ctx.setLineDash([3, 4]);
   for (const segment of take.segments.slice(1)) rule(ctx, x(segment.start), top, x(segment.start), bottom);
   ctx.setLineDash([]);
+  for (const event of events) {
+    if (event.elapsed > duration) continue;
+    ctx.setLineDash([2, 4]);
+    rule(ctx, x(event.elapsed), top, x(event.elapsed), bottom, "#ffc68d77");
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#ffc68d";
+    ctx.beginPath();
+    ctx.arc(x(event.elapsed), top + 3, 3, 0, 2 * Math.PI);
+    ctx.fill();
+  }
   ctx.textAlign = "center";
   for (let i = 0; i <= 4; i++) {
     const seconds = duration * i / 4;
