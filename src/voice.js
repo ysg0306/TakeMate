@@ -85,23 +85,33 @@ export class Voice {
     this.revision = (this.revision ?? 0) + 1;
     this.chunks = [];
     this.length = 0;
+    this.silenceSeconds = 0;
+    this.soundSeconds = 0;
   }
 
   capture(chunk) {
     if (this.paused) return;
+    const duration = chunk.length / this.context.sampleRate;
+    const rms = Math.sqrt(chunk.reduce((sum, value) => sum + value * value, 0) / chunk.length);
+    const sounding = rms >= .008;
+    if (!this.length && !sounding) return;
+    this.silenceSeconds = sounding ? 0 : this.silenceSeconds + duration;
+    if (sounding) this.soundSeconds += duration;
     this.chunks.push(chunk);
     this.length += chunk.length;
-    if (this.length >= this.context.sampleRate * 3) this.analyze();
+    const ended = this.length >= this.context.sampleRate && this.soundSeconds >= .4 && this.silenceSeconds >= .35;
+    if (ended || this.length >= this.context.sampleRate * 3) this.analyze();
   }
 
   async analyze() {
     if (!this.length) return;
-    if (this.inFlight) { this.chunks = []; this.length = 0; return; }
+    if (this.inFlight) { this.chunks = []; this.length = 0; this.silenceSeconds = this.soundSeconds = 0; return; }
     const joined = new Float32Array(this.length);
     let offset = 0;
     for (const chunk of this.chunks) { joined.set(chunk, offset); offset += chunk.length; }
     this.chunks = [];
     this.length = 0;
+    this.silenceSeconds = this.soundSeconds = 0;
     const pcm = resamplePCM(joined, this.context.sampleRate);
     const quality = audioQuality(pcm);
     const revision = this.revision, sequence = this.sequence;

@@ -1,6 +1,6 @@
 import { labels, demoEstimate, round, summary } from "./affect.js?v=face-seven-1";
 import { drawAffect, drawTimeline } from "./charts.js?v=voice-1";
-import { Voice } from "./voice.js?v=korean-1";
+import { Voice } from "./voice.js?v=short-voice-1";
 import { toneLabel, voiceSummary, voiceLabels } from "./voice-math.js?v=korean-1";
 import { Vision } from "./vision.js?v=face-seven-1";
 import { classify, coach, coachingPrompt, makeScene } from "./gemini.js?v=face-seven-1";
@@ -52,6 +52,7 @@ function renderVoiceStatus(status = voice.status, detail = voice.detail ?? "") {
   $("voice-status").textContent = demo ? "예시 체험에서는 실제 마이크를 사용하지 않아요." : detail || names[status];
   $("mic-toggle").textContent = ["off", "failed"].includes(status) ? "마이크 켜기" : "마이크 끄기";
   $("mic-toggle").disabled = demo || advancing;
+  $("voice-analyze").disabled = demo || advancing || busy || status !== "listening" || voice.paused;
   $("voice-mode").disabled = demo || !["off", "failed"].includes(status);
   renderControls();
 }
@@ -174,6 +175,7 @@ function renderCamera(status = vision.status, count = vision.count) {
 }
 
 function renderControls() {
+  $("voice-analyze").disabled = demo || advancing || busy || voice.status !== "listening" || voice.paused;
   const canRecord = demo || vision.status === "ready" || ["listening", "analyzing"].includes(voice.status);
   const takeCount = state.takes.length;
   $("take-start").hidden = Boolean(activeTake) || takeCount >= 2;
@@ -482,6 +484,13 @@ $("mic-toggle").onclick = async () => {
   if (voice.status !== "off") { voice.stop(); return; }
   try { await voice.start($("voice-mode").value); }
   catch (error) { message(error.message, true); }
+};
+$("voice-analyze").onclick = async () => {
+  if (demo || advancing || busy || voice.status !== "listening" || voice.paused) return;
+  $("voice-analyze").disabled = true;
+  if (!voice.length) message("약 1초 이상 한 문장을 말한 뒤 눌러 주세요.");
+  else await voice.flush();
+  renderVoiceStatus();
 };
 $("take-start").onclick = () => {
   if (!state.script || activeTake || state.takes.length >= 2 || busy || (!demo && vision.status !== "ready" && !["listening", "analyzing"].includes(voice.status))) return;

@@ -98,3 +98,18 @@ test("coaching keeps face and voice variables distinct and handles a missing mic
   assert.match(prompt, /음성 Valence = 0.3/);
   assert.match(coachingPrompt("연기", face), /음성 분석 여부 = false/);
 });
+
+test("short speech is analyzed after a pause without holding a three-second voice", () => {
+  const voice = new Voice(() => {}, () => {});
+  voice.context = { sampleRate: 16000 };
+  let calls = 0;
+  voice.analyze = () => { calls++; };
+  for (let i = 0; i < 10; i++) voice.capture(new Float32Array(1600));
+  assert.equal(voice.length, 0);
+  for (let i = 0; i < 8; i++) voice.capture(new Float32Array(1600).fill(.1));
+  for (let i = 0; i < 3; i++) voice.capture(new Float32Array(1600));
+  assert.equal(calls, 0);
+  voice.capture(new Float32Array(1600));
+  assert.equal(calls, 1);
+  assert.ok(voice.length / 16000 < 3);
+});

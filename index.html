@@ -6,7 +6,7 @@
 <meta name="description" content="대본을 만들고 표정 피드백을 받아 다시 연기하는 TakeMate 연습실">
 <title>TakeMate | 쓱 보고, 콕 짚어주는 연기 친구</title>
 <link rel="stylesheet" href="./styles.css">
-<script type="module" src="./src/app.js?v=face-seven-1"></script>
+<script type="module" src="./src/app.js?v=short-voice-1"></script>
 </head>
 <body>
 <header class="topbar">
@@ -83,10 +83,11 @@
         <select id="voice-mode"><option value="korean">한국어 감정 4종 + 보조 V/A</option><option value="light">경량 V/A만 사용</option></select>
         <p id="voice-mode-note" class="fine">한국어 모델은 첫 실행 시 약 357MB를 내려받아요. 느리면 경량 모드를 선택해 주세요.</p>
         <p id="voice-status" class="fine" role="status">선택 기능 · 음성 원본은 전송·저장하지 않아요.</p>
+        <button type="button" id="voice-analyze" class="button outline compact" disabled>지금 분석</button>
         <strong id="voice-tone">측정 대기</strong>
         <div id="voice-scores" class="signals" aria-label="한국어 음성 감정 분류 점수" hidden></div>
         <div class="affect-ranges"><div><small>음성 Valence</small><strong id="voice-valence">—</strong></div><div><small>음성 Arousal</small><strong id="voice-arousal">—</strong></div></div>
-        <p class="fine">1~3초 구간의 목소리를 분석해요. 무음은 보류하며 주변 소음도 결과에 영향을 줄 수 있어요.</p>
+        <p class="fine">약 1초 이상 짧게 말하고 멈추면 자동 분석해요. ‘지금 분석’도 사용할 수 있어요. 너무 짧은 소리는 보류하며, 긴 문장은 감정 판단에 더 도움이 될 수 있어요.</p>
         <details class="prompt"><summary>음성 모델과 한계</summary><p class="fine">한국어 감정은 furence-ai의 wav2vec2-XLSR 4종 모델을 int8 변환해 추정해요. V/A는 별도의 Wav2Small2.0 보조 모델 값이며 4종 점수에서 만든 좌표가 아니에요. 두려움·놀람 등은 음성 4종 분류에 포함되지 않아요. 한국어 연기의 실제 정확도는 직접 검증이 필요해요. 연구·비상업 수업 프로젝트에 사용해요.</p><a class="text-button" href="https://huggingface.co/furence-ai/korean-ser-wav2vec2-xlsr-4class" target="_blank" rel="noopener noreferrer">한국어 모델 출처</a></details>
       </div>
     </section>
