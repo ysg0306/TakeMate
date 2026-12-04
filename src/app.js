@@ -1,7 +1,9 @@
 import { labels, demoEstimate, round, summary } from "./affect.js?v=emotieff-1";
-import { drawAffect, drawTimeline } from "./charts.js?v=session-loop-2";
+import { drawAffect, drawTimeline } from "./charts.js?v=voice-1";
+import { Voice } from "./voice.js?v=voice-1";
+import { toneLabel, voiceSummary } from "./voice-math.js?v=voice-1";
 import { Vision } from "./vision.js?v=emotieff-1";
-import { classify, coach, coachingPrompt, makeScene } from "./gemini.js?v=session-loop-2";
+import { classify, coach, coachingPrompt, makeScene } from "./gemini.js?v=voice-1";
 
 const $ = id => document.getElementById(id);
 const storageKey = "takemate.session.v1";
@@ -18,7 +20,7 @@ const sampleScript = {
   ]
 };
 
-const empty = () => ({ analysisVersion, script: null, takes: [], messages: [], events: [], sessionSamples: [], phase: "대본 준비", prompt: "", match: null, feedbackFailed: false });
+const empty = () => ({ analysisVersion, script: null, takes: [], messages: [], events: [], sessionSamples: [], sessionVoiceSamples: [], phase: "대본 준비", prompt: "", match: null, feedbackFailed: false });
 function loadSession() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey));
@@ -35,9 +37,45 @@ let previousSession = null;
 let demo = false, key = "", busy = false, activeTake = null, currentLine = 0;
 let frame = null, reflectionSamples = null, lastPaint = 0, chartTime = -Infinity;
 let frameUpdatedAt = 0;
+let voiceFrame = null, voiceUpdatedAt = 0, advancing = false, reflectionVoiceSamples = null;
 let startedAt = performance.now() - Math.max(state.events.at(-1)?.elapsed ?? 0, state.sessionSamples.at(-1)?.t ?? 0) * 1000;
 let previousElapsed = 0;
 const vision = new Vision($("camera-video"), $("landmarks"), updateFrame, renderCamera);
+const voice = new Voice(updateVoice, renderVoiceStatus);
+
+function currentVoice() {
+  return performance.now() - voiceUpdatedAt < 5000 ? voiceFrame : null;
+}
+
+function renderVoiceStatus(status = voice.status, detail = voice.detail ?? "") {
+  const names = { off: "선택 기능 · 음성 원본은 전송·저장하지 않아요.", loading: "마이크와 음성 모델 준비 중", listening: "마이크 입력 중", analyzing: "목소리 분석 중", failed: "음성 분석 중단" };
+  $("voice-status").textContent = demo ? "예시 체험에서는 실제 마이크를 사용하지 않아요." : detail || names[status];
+  $("mic-toggle").textContent = ["off", "failed"].includes(status) ? "마이크 켜기" : "마이크 끄기";
+  $("mic-toggle").disabled = demo || advancing;
+  renderControls();
+}
+
+function renderVoice() {
+  const current = currentVoice();
+  $("voice-tone").textContent = toneLabel(current);
+  $("voice-valence").textContent = current ? current.valence.toFixed(2) : "—";
+  $("voice-arousal").textContent = current ? current.arousal.toFixed(2) : "—";
+}
+
+function updateVoice(next) {
+  voiceFrame = next;
+  voiceUpdatedAt = performance.now();
+  if (state.script && !demo) {
+    const at = next?.at ?? performance.now();
+    const point = { t: round((at - startedAt) / 1000), phase: state.phase, line: currentLine,
+      valence: next?.valence ?? null, arousal: next?.arousal ?? null, duration: next?.duration ?? 0 };
+    state.sessionVoiceSamples.push(point);
+    if (activeTake) (activeTake.voiceSamples ??= []).push({ ...point, t: round((at - activeTake.started) / 1000) });
+    if (reflectionVoiceSamples) reflectionVoiceSamples.push(point);
+  }
+  renderVoice();
+  renderSignals();
+}
 
 function persist() {
   if (demo) return;
@@ -72,6 +110,9 @@ function applyScript(script) {
   state = { ...empty(), script };
   activeTake = null;
   reflectionSamples = null;
+  reflectionVoiceSamples = null;
+  voice.resetWindow();
+  voiceFrame = null;
   currentLine = 0;
   startedAt = performance.now();
   $("line-select").value = "";
@@ -125,7 +166,7 @@ function renderCamera(status = vision.status, count = vision.count) {
 }
 
 function renderControls() {
-  const canRecord = demo || vision.status === "ready";
+  const canRecord = demo || vision.status === "ready" || ["listening", "analyzing"].includes(voice.status);
   const takeCount = state.takes.length;
   $("take-start").hidden = Boolean(activeTake) || takeCount >= 2;
   $("take-start").disabled = busy || !state.script || !canRecord || takeCount >= 2;
@@ -134,6 +175,8 @@ function renderControls() {
   $("repeat-open").hidden = takeCount < 2 || Boolean(activeTake);
   $("repeat-open").disabled = busy;
   $("take-next").disabled = !state.script || currentLine >= state.script.lines.length - 1;
+  if (advancing) $("take-next").disabled = true;
+  $("take-end").disabled = advancing;
   $("generate").disabled = busy || Boolean(activeTake);
   $("situation").disabled = $("intent").disabled = busy || Boolean(activeTake);
   $("reflection").disabled = $("reflection-send").disabled = !takeCount || busy || Boolean(activeTake);
@@ -142,8 +185,8 @@ function renderControls() {
   $("feedback-retry").hidden = !state.feedbackFailed;
   $("feedback-retry").disabled = busy || Boolean(activeTake);
   $("demo-start").disabled = busy || demo || Boolean(activeTake);
-  $("demo-exit").disabled = busy;
-  $("reset-open").disabled = busy;
+  $("demo-exit").disabled = busy || advancing;
+  $("reset-open").disabled = busy || advancing;
   $("settings-open").disabled = busy;
   $("mode-badge").replaceChildren(el("i"), document.createTextNode(demo ? "예시 체험" : key ? "Gemini 키 적용됨" : "연습 준비"));
 }
@@ -168,14 +211,15 @@ function renderSignals() {
   $("score-method").textContent = frame?.uncertain
     ? "후보가 비슷해요. 분류 점수는 그대로 표시하며 대표 표정은 보류해요."
     : demo ? "미리 준비된 예시 수치예요." : "사전학습 모델의 8종 분류 점수 · 실제 감정과 다를 수 있어요.";
-  $("affect-chart").setAttribute("aria-label", measured ? "정서 지도. Valence " + signed(frame.valence) + ", Arousal " + signed(frame.arousal) : "측정 대기 중인 2차원 정서 지도");
+  const audible = currentVoice();
+  $("affect-chart").setAttribute("aria-label", (measured ? "표정 Valence " + signed(frame.valence) + ", Arousal " + signed(frame.arousal) : "표정 측정 대기") + (audible ? ". 목소리 Valence " + signed(audible.valence) + ", Arousal " + signed(audible.arousal) : ". 목소리 측정 대기"));
   for (const name of Object.keys(labels)) {
     const score = frame ? (frame.scores[name] ?? 0) * 100 : null;
     $("signal-" + name).value = score ?? 0;
     $("signal-" + name).setAttribute("aria-valuetext", score === null ? frame?.uncertain ? "판단 보류" : "측정 대기" : score.toFixed(1) + "%");
     $("score-" + name).textContent = score === null ? "—" : score < .1 ? "<0.1" : score.toFixed(1);
   }
-  drawAffect($("affect-chart"), measured ? frame : null);
+  drawAffect($("affect-chart"), measured ? frame : null, currentVoice());
 }
 
 function renderCoach() {
@@ -196,10 +240,14 @@ function renderCoach() {
 
 function renderTimeline(full = false) {
   const takes = activeTake ? [...state.takes, activeTake] : state.takes;
-  $("timeline-empty").hidden = Boolean(takes.length || state.sessionSamples.length);
-  $("session-chart-wrap").hidden = !state.sessionSamples.length;
-  if (state.sessionSamples.length) {
-    drawTimeline($("session-timeline"), { samples: state.sessionSamples, segments: [] }, "", state.events);
+  const source = $("timeline-source").value;
+  $("timeline-empty").textContent = source === "voice" ? "마이크를 켜고 말하면 목소리의 정서 변화가 기록돼요. 예시 모드에는 음성 수치가 없어요." : "대본을 준비하고 카메라를 켜면 세션 변화가 기록돼요.";
+  $("session-timeline").setAttribute("aria-label", (source === "voice" ? "목소리" : "표정") + " 세션 V/A 타임라인");
+  const sessionPoints = source === "voice" ? state.sessionVoiceSamples : state.sessionSamples;
+  $("timeline-empty").hidden = source === "voice" ? sessionPoints.some(point => Number.isFinite(point.valence)) : Boolean(takes.length || sessionPoints.length);
+  $("session-chart-wrap").hidden = !sessionPoints.length;
+  if (sessionPoints.length) {
+    drawTimeline($("session-timeline"), { samples: sessionPoints, segments: [], maxGap: source === "voice" ? 5 : 2 }, "", state.events);
   }
   $("timeline-charts").hidden = !takes.length;
   $("chart-wrap-2").hidden = takes.length < 2;
@@ -212,7 +260,10 @@ function renderTimeline(full = false) {
     select.value = select.querySelector('option[value="' + value + '"]') ? value : "";
     $("events").replaceChildren(...state.events.map(event => el("li", event.elapsed.toFixed(1) + "초 · " + event.label)));
   }
-  for (let i = 0; i < takes.length; i++) drawTimeline($("timeline-" + (i + 1)), takes[i], select.value);
+  for (let i = 0; i < takes.length; i++) {
+    const take = takes[i];
+    drawTimeline($("timeline-" + (i + 1)), source === "voice" ? { ...take, samples: take.voiceSamples ?? [], maxGap: 5 } : take, select.value);
+  }
 }
 
 function render() {
@@ -223,6 +274,8 @@ function render() {
   renderCamera();
   renderCoach();
   renderSignals();
+  renderVoice();
+  renderVoiceStatus();
   renderTimeline(true);
 }
 
@@ -255,7 +308,7 @@ function tick() {
     state.sessionSamples.push({ ...sample(elapsed), phase: state.phase });
     if (Math.floor(elapsed) % 5 === 0) persist();
   }
-  if (activeTake) {
+  if (activeTake && !advancing) {
     const time = seconds();
     activeTake.samples.push(sample(time));
     if (time >= 180) {
@@ -266,6 +319,8 @@ function tick() {
   if (performance.now() - chartTime >= 300) {
     chartTime = performance.now();
     renderTimeline();
+    renderVoice();
+    if (voiceFrame && !currentVoice()) renderSignals();
   }
 }
 setInterval(tick, 180);
@@ -287,13 +342,19 @@ function closeSegment() {
   return segment.end;
 }
 
-function finishTake() {
-  if (!activeTake) return;
+async function finishTake() {
+  if (!activeTake || advancing) return;
+  advancing = true;
+  renderControls();
+  renderVoiceStatus();
+  await voice.flush();
   closeSegment();
   const take = activeTake;
   delete take.started;
   take.duration = take.segments.at(-1).end;
   activeTake = null;
+  voice.resetWindow();
+  advancing = false;
   state.takes.push(take);
   state.phase = "피드백·소감";
   logEvent("테이크 " + state.takes.length + " 완료");
@@ -330,10 +391,10 @@ async function requestFeedback() {
     const take = state.takes[0];
     const segments = take.segments.map(segment => {
       const line = state.script.lines[segment.line];
-      return { number: segment.line + 1, text: line.text, ...summary(take.samples.filter(item => item.line === segment.line), line.direction) };
+      return { number: segment.line + 1, text: line.text, ...summary(take.samples.filter(item => item.line === segment.line), line.direction), voice: voiceSummary((take.voiceSamples ?? []).filter(item => item.line === segment.line)) };
     });
     const focus = selectAlignment(segments);
-    const prompt = coachingPrompt("연기", focus);
+    const prompt = coachingPrompt("연기", focus, focus.voice);
     state.prompt = prompt + "\n\n[대사별 분석 요약]\n" + JSON.stringify(segments, null, 2);
     const response = demo ? demoFeedback() : await coach(key, prompt, { intent: state.script.intent, segments }, state.messages);
     state.feedbackFailed = false;
@@ -407,30 +468,50 @@ $("camera-toggle").onclick = async () => {
   try { await vision.start(); }
   catch (error) { message(error.message, true); }
 };
+$("mic-toggle").onclick = async () => {
+  if (demo || advancing) return;
+  if (voice.status === "failed") voice.stop();
+  if (voice.status !== "off") { voice.stop(); return; }
+  try { await voice.start(); }
+  catch (error) { message(error.message, true); }
+};
 $("take-start").onclick = () => {
-  if (!state.script || activeTake || state.takes.length >= 2 || busy || (!demo && vision.status !== "ready")) return;
-  activeTake = { started: performance.now(), samples: [], segments: [{ line: 0, start: 0, end: null }] };
+  if (!state.script || activeTake || state.takes.length >= 2 || busy || (!demo && vision.status !== "ready" && !["listening", "analyzing"].includes(voice.status))) return;
+  voice.resetWindow();
+  activeTake = { started: performance.now(), samples: [], voiceSamples: [], segments: [{ line: 0, start: 0, end: null }] };
+  voiceFrame = null;
   state.phase = "테이크 " + (state.takes.length + 1);
   logEvent(state.phase + " 시작");
   reflectionSamples = null;
+  reflectionVoiceSamples = null;
   currentLine = 0;
   chartTime = -Infinity;
   message("대사를 마치면 다음 대사 버튼을 눌러 주세요.");
   render();
   tick();
 };
-$("take-next").onclick = () => {
-  if (!activeTake || currentLine >= state.script.lines.length - 1) return;
+$("take-next").onclick = async () => {
+  if (!activeTake || advancing || currentLine >= state.script.lines.length - 1) return;
+  advancing = true;
+  renderControls();
+  renderVoiceStatus();
+  await voice.flush();
   const end = closeSegment();
   activeTake.segments.push({ line: ++currentLine, start: end, end: null });
+  voice.resetWindow();
+  voiceFrame = null;
+  advancing = false;
   renderScript();
   renderControls();
+  renderVoiceStatus();
+  renderVoice();
+  renderSignals();
 };
 $("take-end").onclick = finishTake;
 $("feedback-retry").onclick = requestFeedback;
 
-$("reflection").addEventListener("focus", () => { reflectionSamples ??= []; });
-$("reflection").addEventListener("input", () => { reflectionSamples ??= []; });
+$("reflection").addEventListener("focus", () => { reflectionSamples ??= []; reflectionVoiceSamples ??= []; });
+$("reflection").addEventListener("input", () => { reflectionSamples ??= []; reflectionVoiceSamples ??= []; });
 $("chat-form").onsubmit = event => {
   event.preventDefault();
   const text = $("reflection").value.trim();
@@ -438,12 +519,14 @@ $("chat-form").onsubmit = event => {
   const measurements = reflectionSamples ? [...reflectionSamples] : [];
   state.phase = "소감 대화";
   run("소감을 읽고 있어요.", async () => {
+    await voice.flush();
     const direction = demo ? "positive" : await classify(key, text);
     const simulated = Array.from({ length: 5 }, () => demoEstimate(1, 0, .4));
     const analysis = summary(demo ? simulated : measurements, direction);
-    const prompt = coachingPrompt("소감", analysis);
+    const voiceAnalysis = voiceSummary(reflectionVoiceSamples ?? []);
+    const prompt = coachingPrompt("소감", analysis, voiceAnalysis);
     const result = demo ? "연습하면서 특히 어렵게 느껴진 대사가 있었나요? 다시 시작하기 부담스럽다면 첫 문장만 천천히 한 번 읽어 보세요."
-      : await coach(key, prompt, { reflection: text, intent: state.script.intent, previousFeedback: state.messages.findLast(item => item.kind === "feedback")?.text }, state.messages);
+      : await coach(key, prompt, { reflection: text, intent: state.script.intent, voice: voiceAnalysis, previousFeedback: state.messages.findLast(item => item.kind === "feedback")?.text }, state.messages);
     const kind = analysis.isIncongruent === true ? "mismatch" : analysis.isIncongruent === false ? "aligned" : "unknown";
     state.match = { kind, label: kind === "mismatch" ? "소감·표정 불일치 관찰" : kind === "aligned" ? "소감·표정 방향 일치" : "소감·표정 판단 보류" };
     state.prompt = prompt;
@@ -452,6 +535,7 @@ $("chat-form").onsubmit = event => {
     logEvent("소감 피드백");
     $("reflection").value = "";
     reflectionSamples = null;
+    reflectionVoiceSamples = null;
   });
 };
 
@@ -459,13 +543,14 @@ $("warmup").onclick = () => {
   if (!ensureKey()) return;
   state.phase = "준비 연습";
   run("짧은 연습을 골라 보고 있어요.", async () => {
-    const prompt = coachingPrompt("연기", summary(state.takes.at(-1).samples, "uncertain"));
+    const prompt = coachingPrompt("연기", summary(state.takes.at(-1).samples, "uncertain"), voiceSummary(state.takes.at(-1).voiceSamples ?? []));
     state.prompt = prompt;
     const reply = demo ? "어깨에 힘을 가볍게 빼고 첫 문장을 한 번만 천천히 읽어 보세요. 바로 다음 줄로 넘어가지 않고 한 박자 쉬어 보세요."
       : await coach(key, prompt + "\n준비 연습 행동 한 가지를 두 문장 이내로 답하세요.", {
         intent: state.script.intent, lines: state.script.lines,
         reflection: state.messages.findLast(item => item.kind === "user")?.text,
-        feedback: state.messages.findLast(item => item.kind === "feedback")?.text
+        feedback: state.messages.findLast(item => item.kind === "feedback")?.text,
+        voice: voiceSummary(state.takes.at(-1).voiceSamples ?? [])
       }, state.messages);
     $("tool-output").replaceChildren(el("p", reply));
     $("tool-output").hidden = false;
@@ -501,6 +586,7 @@ $("variation").onclick = () => {
 $("demo-start").onclick = () => {
   if (busy || activeTake || demo) return;
   vision.stop();
+  voice.stop();
   previousSession = state;
   previousElapsed = (performance.now() - startedAt) / 1000;
   demo = true;
@@ -512,7 +598,7 @@ $("demo-start").onclick = () => {
 };
 
 $("demo-exit").onclick = () => {
-  if (busy) return;
+  if (busy || advancing) return;
   demo = false;
   state = previousSession ?? empty();
   previousSession = null;
@@ -524,6 +610,7 @@ $("demo-exit").onclick = () => {
   $("tool-output").replaceChildren();
   $("reflection").value = "";
   reflectionSamples = null;
+  reflectionVoiceSamples = null;
   restoreInputs();
   message();
   render();
@@ -543,21 +630,23 @@ $("repeat-confirm").onclick = () => {
   message("같은 대본으로 새 연습을 준비했어요.");
 };
 $("reset-confirm").onclick = () => {
-  if (busy) return;
+  if (busy || advancing) return;
   $("reset-dialog").close();
   demo = false;
   previousSession = null;
   vision.stop();
+  voice.stop();
   frame = null;
   try { sessionStorage.removeItem(storageKey); } catch { /* current page state is still cleared */ }
   applyScript(null);
   restoreInputs();
-  message("세션 기록을 삭제하고 카메라를 껐어요.");
+  message("세션 기록을 삭제하고 카메라와 마이크를 껐어요.");
 };
 
 $("line-select").onchange = () => renderTimeline();
+$("timeline-source").onchange = () => renderTimeline();
 window.addEventListener("resize", () => { renderSignals(); renderTimeline(); });
-window.addEventListener("pagehide", () => { persist(); vision.stop(); });
+window.addEventListener("pagehide", () => { persist(); vision.stop(); voice.stop(); });
 
 for (const [name, label] of Object.entries(labels)) {
   const ticker = el("span", "—");

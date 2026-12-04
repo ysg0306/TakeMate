@@ -6,7 +6,7 @@
 <meta name="description" content="대본을 만들고 표정 피드백을 받아 다시 연기하는 TakeMate 연습실">
 <title>TakeMate | 쓱 보고, 콕 짚어주는 연기 친구</title>
 <link rel="stylesheet" href="./styles.css">
-<script type="module" src="./src/app.js?v=session-loop-2"></script>
+<script type="module" src="./src/app.js?v=voice-1"></script>
 </head>
 <body>
 <header class="topbar">
@@ -77,12 +77,20 @@
         <p class="fine">EmotiEffNet-B0가 얼굴 이미지에서 표정 8종과 V/A를 추정해요. 개인 표정 등록 없이 사용할 수 있어요. 두려움은 모델의 Fear 항목이며, 긴장 자체를 측정하는 항목과는 차이가 있어요.</p>
         <a class="text-button" href="https://github.com/sb-ai-lab/EmotiEffLib" target="_blank" rel="noopener noreferrer">모델 출처</a>
       </details>
+      <div class="voice-panel">
+        <div class="signal-head"><h3>목소리 정서 <span class="fine">실험 기능</span></h3><button type="button" id="mic-toggle" class="button outline compact">마이크 켜기</button></div>
+        <p id="voice-status" class="fine" role="status">선택 기능 · 음성 원본은 전송·저장하지 않아요.</p>
+        <strong id="voice-tone">측정 대기</strong>
+        <div class="affect-ranges"><div><small>음성 Valence</small><strong id="voice-valence">—</strong></div><div><small>음성 Arousal</small><strong id="voice-arousal">—</strong></div></div>
+        <p class="fine">1~3초 구간의 목소리를 분석해요. 무음은 보류하며 주변 소음도 결과에 영향을 줄 수 있어요.</p>
+        <details class="prompt"><summary>음성 모델과 한계</summary><p class="fine">audEERING Wav2Small2.0 사전학습 모델로 목소리의 V/A를 추정해요. 감정 종류별 확률이나 음성 인식 결과가 아니에요. 한국어 연기에서의 정확도는 검증 전이므로 표정·장면 의도와 함께 참고해 주세요. 연구·비상업 수업 프로젝트에 사용해요.</p><a class="text-button" href="https://huggingface.co/audeering/wav2small" target="_blank" rel="noopener noreferrer">음성 모델 출처</a></details>
+      </div>
     </section>
     <section class="panel map" aria-labelledby="map-title">
       <div class="panel-head"><div><h2 id="map-title">2D 정서 지도</h2><p>Russell의 Valence–Arousal 모델</p></div><span class="panel-icon" aria-hidden="true">⊕</span></div>
       <div class="affect-ranges"><div><small>Valence</small><strong id="valence">—</strong></div><div><small>Arousal</small><strong id="arousal">—</strong></div></div>
       <canvas id="affect-chart" class="affect-chart" role="img" aria-label="측정 대기 중인 2차원 정서 지도"></canvas>
-      <p class="fine">얼굴 움직임에 기반한 추정값이에요.</p>
+      <p class="fine">보라: 표정 · 민트: 목소리. 서로 다른 모델의 추정값이에요.</p>
     </section>
     <section class="panel coach" aria-labelledby="coach-title">
       <div class="panel-head"><div><h2 id="coach-title">연기 코치</h2><p>다음 테이크에서 바꿔볼 한 가지</p></div><span class="panel-icon" aria-hidden="true">✦</span></div>
@@ -102,6 +110,7 @@
       <details class="prompt"><summary>AI 요청에 반영된 분석 변수</summary><pre id="prompt-preview">피드백 요청 후 표시됩니다.</pre></details>
     </section>
     <section class="panel timeline" aria-labelledby="timeline-title">
+      <label class="fine" for="timeline-source">기록 신호</label><select id="timeline-source"><option value="face">표정</option><option value="voice">목소리</option></select>
       <div class="panel-head"><div><h2 id="timeline-title">세션·테이크 타임라인</h2><p>대화와 준비 연습 전후의 변화, 같은 대사의 두 테이크를 비교하세요.</p></div><label class="sr-only" for="line-select">비교할 대사</label><select id="line-select" disabled><option value="">모든 대사</option></select></div>
       <div class="chart-legend" aria-hidden="true"><span><i></i> Valence</span><span><i></i> Arousal</span><span><i></i> 활동 시점</span></div>
       <div id="timeline-empty" class="timeline-empty">대본을 준비하고 카메라를 켜면 세션 변화가 기록돼요.</div>
@@ -113,7 +122,7 @@
       <ul id="events" class="events" aria-label="연습 활동"></ul>
     </section>
   </div>
-  <footer><p>얼굴 영상은 브라우저에서 처리돼요. 표정 분석은 실제 감정이나 연기 능력을 판정하지 않으며 전문 의료·심리상담을 대체할 수 없어요.</p><button type="button" id="reset-open" class="text-button">세션 초기화</button></footer>
+  <footer><p>얼굴 영상과 음성은 브라우저에서 처리돼요. 분석은 실제 감정이나 연기 능력을 판정하지 않으며 전문 의료·심리상담을 대체할 수 없어요.</p><button type="button" id="reset-open" class="text-button">세션 초기화</button></footer>
 </main>
 <dialog id="settings">
   <form id="settings-form" class="form-stack">
@@ -121,13 +130,13 @@
     <p>개인 API 키를 입력하면 대본 생성과 피드백을 사용할 수 있어요. 키는 현재 페이지에서만 사용돼요.</p>
     <label for="api-key">Gemini API 키</label>
     <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="API 키 입력">
-    <p class="fine">Gemini에는 입력한 텍스트와 표정 분석 요약만 전달돼요.</p>
+    <p class="fine">Gemini에는 입력한 텍스트와 표정·음성 분석 요약만 전달돼요. 얼굴 영상과 음성 원본은 보내지 않아요.</p>
     <button class="button primary" type="submit">적용</button>
   </form>
 </dialog>
 <dialog id="reset-dialog">
   <div class="form-stack">
-    <h2>세션 초기화</h2><p>현재 대본, 테이크와 피드백 기록을 삭제하고 카메라를 끕니다.</p>
+    <h2>세션 초기화</h2><p>현재 대본, 테이크와 피드백 기록을 삭제하고 카메라와 마이크를 끕니다.</p>
     <div class="dialog-actions"><button type="button" id="reset-cancel" class="button outline">취소</button><button type="button" id="reset-confirm" class="button primary">초기화</button></div>
   </div>
 </dialog>

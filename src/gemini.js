@@ -18,7 +18,10 @@ export const coachRole = `당신은 ‘쓱 보고, 콕 짚어주는 연기 친�
 부담을 표현하면 격려형으로 짧은 준비 연습을 제안한다. 특정 표현을 다듬고 싶어 하면 코칭형으로 대사와 동작을 짚어준다.
 측정값이 없거나 판단이 보류되면 대사, 장면 의도, 소감에 근거해 답한다.
 표정 분석은 관찰된 움직임의 추정값이다. 실제 감정, 연기 실력, 정신건강 상태를 단정하지 않는다.
-측정하지 않은 표정이나 동작을 관찰했다고 말하지 않는다.`;
+측정하지 않은 표정이나 동작을 관찰했다고 말하지 않는다.
+음성 분석이 제공되면 표정과 별개인 목소리의 V/A 추정값으로 해석한다. 음성 원본과 음성 인식 텍스트는 제공되지 않는다.
+목소리의 높낮이, 특정 발음, 속도 등을 실제로 들었다고 말하지 않는다. 표정과 목소리를 임의로 평균하거나 감정 종류별 확률로 바꾸지 않는다.
+음성이 없으면 표정과 대사만 참고한다. 표정·목소리의 방향이 다르더라도 장면 의도와 사용자 설명을 우선하며 실제 감정을 단정하지 않는다.`;
 
 export function conversationTurns(messages) {
   const turns = [];
@@ -34,12 +37,15 @@ export function conversationTurns(messages) {
   return turns;
 }
 
-export function coachingPrompt(phase, analysis) {
+export function coachingPrompt(phase, analysis, voice = null) {
   return coachRole + "\n\n[현재 분석 상태]\n단계 = " + phase
     + "\n표정에서 추정한 대표 감정 = " + (analysis.currentEmotion ?? "측정 없음")
     + "\nValence = " + (analysis.valence ?? "측정 없음")
     + "\nArousal = " + (analysis.arousal ?? "측정 없음")
-    + "\n표정과 텍스트의 불일치 여부 = " + (analysis.isIncongruent ?? "판단 보류");
+    + "\n표정과 텍스트의 불일치 여부 = " + (analysis.isIncongruent ?? "판단 보류")
+    + "\n음성 분석 여부 = " + Boolean(voice?.available)
+    + "\n음성 Valence = " + (voice?.valence ?? "측정 없음")
+    + "\n음성 Arousal = " + (voice?.arousal ?? "측정 없음");
 }
 
 async function generate(key, instruction, userInput, schema, history = []) {

@@ -14,7 +14,7 @@ test("session sampling continues between takes and withholds stale camera data",
     demo: false, frameUpdatedAt: 1000, frame: { valence: -.4, arousal: .3, emotion: "sadness" },
     currentLine: 0, startedAt: 0, activeTake: null,
     state: { script: {}, sessionSamples: [], phase: "소감 대화" },
-    chartTime: 0, persist() {}, renderTimeline() {}
+    chartTime: 0, voiceFrame: null, persist() {}, renderTimeline() {}, renderVoice() {}
   };
   runInNewContext(sampleSource + tickSource + "tick()", context);
   assert.equal(context.state.sessionSamples[0].valence, -.4);

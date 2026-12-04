@@ -15,6 +15,10 @@
   --radius:20px;
   font-family:"DM Sans","Noto Sans KR",system-ui,sans-serif;
 }
+.voice-panel { margin-top:20px; padding-top:16px; border-top:1px solid var(--line); }
+.voice-panel .signal-head { flex-wrap:wrap; gap:8px; }
+.voice-panel > strong { display:block; font-size:.9rem; color:#79e0c2; }
+#timeline-source { margin:0 0 14px 8px; }
 
 * {
   box-sizing:border-box;

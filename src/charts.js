@@ -24,7 +24,7 @@ function rule(ctx, x1, y1, x2, y2, color = colors.grid) {
   ctx.stroke();
 }
 
-export function drawAffect(canvas, frame) {
+export function drawAffect(canvas, frame, voice = null) {
   const area = surface(canvas);
   if (!area) return;
   const { ctx, width, height } = area;
@@ -52,16 +52,18 @@ export function drawAffect(canvas, frame) {
   }
   ctx.fillText("−부정", x - radius * .74, y - 5);
   ctx.fillText("+긍정", x + radius * .74, y - 5);
-  if (!frame) return;
-  const px = x + frame.valence * radius, py = y - frame.arousal * radius;
-  ctx.beginPath();
-  ctx.fillStyle = "#ccaaff55";
-  ctx.arc(px, py, 11, 0, 2 * Math.PI);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.fillStyle = "#e4d2ff";
-  ctx.arc(px, py, 5, 0, 2 * Math.PI);
-  ctx.fill();
+  for (const [point, glow, ink] of [[frame, "#ccaaff55", "#e4d2ff"], [voice, "#79e0c255", "#79e0c2"]]) {
+    if (!point) continue;
+    const px = x + point.valence * radius, py = y - point.arousal * radius;
+    ctx.beginPath();
+    ctx.fillStyle = glow;
+    ctx.arc(px, py, 11, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.fillStyle = ink;
+    ctx.arc(px, py, 5, 0, 2 * Math.PI);
+    ctx.fill();
+  }
 }
 
 export function drawTimeline(canvas, take, selectedLine, events = []) {
@@ -109,19 +111,21 @@ export function drawTimeline(canvas, take, selectedLine, events = []) {
     ctx.beginPath();
     ctx.strokeStyle = colors[axis];
     ctx.lineWidth = 2;
-    let open = false;
+    let open = false, previousTime = null;
     for (const sample of take.samples) {
       if (!Number.isFinite(sample[axis])) {
         open = false;
         continue;
       }
       const px = x(sample.t), py = y(sample[axis]);
+      if (previousTime !== null && sample.t - previousTime > (take.maxGap ?? 2)) open = false;
       if (open) ctx.lineTo(px, py);
       else {
         ctx.moveTo(px, py);
         ctx.lineTo(px + .2, py);
       }
       open = true;
+      previousTime = sample.t;
     }
     ctx.stroke();
     ctx.lineWidth = 1;
