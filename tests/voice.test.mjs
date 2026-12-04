@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { audioQuality, resamplePCM, voiceOutput, voiceSummary } from "../src/voice-math.js";
+import { audioQuality, resamplePCM, voiceOutput, voiceSummary, koreanOutput, toneLabel } from "../src/voice-math.js";
 import { Voice } from "../src/voice.js";
 import { coachingPrompt } from "../src/gemini.js";
 
@@ -27,6 +27,30 @@ test("voice output uses upstream A/D/V order with no invented class probabilitie
   assert.equal(output.dominance, .6);
   assert.equal(output.scores, undefined);
   assert.throws(() => voiceOutput([NaN, .4, .2]));
+});
+
+test("Korean logits follow checkpoint label order and ambiguous scores remain visible", () => {
+  for (const [index, emotion] of ["joy", "sadness", "anger", "calm"].entries()) {
+    const logits = [-2, -2, -2, -2];
+    logits[index] = 3;
+    const frame = koreanOutput(logits);
+    assert.equal(frame.emotion, emotion);
+    assert.ok(Math.abs(Object.values(frame.scores).reduce((a, b) => a + b, 0) - 1) < 1e-6);
+  }
+  const mixed = koreanOutput([1, 1, 1, 1]);
+  assert.equal(mixed.emotion, null);
+  assert.equal(mixed.scores.joy, .25);
+  assert.match(toneLabel(mixed), /보류/);
+  assert.throws(() => koreanOutput([1, 2, NaN, 4]));
+});
+
+test("Korean classification is summarized independently of auxiliary valence", () => {
+  const frame = { ...voiceOutput([.8, .5, .8]), ...koreanOutput([-3, -3, 4, -3]), duration: 3 };
+  const summary = voiceSummary([frame]);
+  assert.equal(summary.currentEmotion, "분노");
+  assert.ok(summary.valence > 0);
+  assert.equal(summary.coordinatesModel, "Wav2Small2.0");
+  assert.ok(summary.scores.anger > .9);
 });
 
 test("voice summaries weight unique windows by duration and omit silence", () => {

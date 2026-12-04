@@ -1,0 +1,19 @@
+Korean Speech Emotion Recognition model by Furence (퓨렌스), 2026.
+Original: https://huggingface.co/furence-ai/korean-ser-wav2vec2-xlsr-4class
+Revision: d5e68f251a8c14c56d90c4f60b7c017b855b3cc3
+Base: facebook/wav2vec2-large-xlsr-53 (Apache-2.0)
+Model license: Apache-2.0; see LICENSE.txt.
+Framework: https://github.com/furence-ai/Korean-SER-Benchmark
+Framework revision: 254145a9fb05c32b3963310295b0927d64001b14
+Framework license: MIT; see LICENSE.framework.txt.
+
+Changes for TakeMate, 2026-12-05:
+- Safe weights-only checkpoint loading, no remote executable model code.
+- Exported the original waveform normalization, XLSR encoder and frame MLP head
+  to ONNX opset 17, dynamic waveform length.
+- Dynamic per-channel int8 quantization of MatMul weights; convolutions remain FP32.
+- Split external tensor data into files below 85 MB for GitHub Pages distribution.
+- No retraining, label changes or synthetic V/A conversion of class scores.
+
+Conversion source: scripts/export_korean_voice.py
+File sizes, SHA-256 values and conversion checks: manifest.json

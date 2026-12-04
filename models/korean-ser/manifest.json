@@ -1,0 +1,91 @@
+{
+  "model": "furence-ai/korean-ser-wav2vec2-xlsr-4class",
+  "revision": "d5e68f251a8c14c56d90c4f60b7c017b855b3cc3",
+  "labels": [
+    "happy",
+    "sad",
+    "angry",
+    "neutral"
+  ],
+  "quantization": "dynamic per-channel int8 MatMul weights; convolutions FP32",
+  "files": [
+    {
+      "name": "model.onnx",
+      "bytes": 1890565,
+      "sha256": "2ea8f253c7924dda5bf0c3f54ea8280ae8484f80adbf29550df088d048c128d6"
+    },
+    {
+      "name": "weights-0.bin",
+      "bytes": 81579008,
+      "sha256": "f47187fb1c7ea14ad6ba60b3ad74710779babb58bdb0eee3aacf310e159cc7dd"
+    },
+    {
+      "name": "weights-1.bin",
+      "bytes": 84934656,
+      "sha256": "779a8c9b11f167227286be086e1a3710ad9d32462bd4e038bc8c00582310ed40"
+    },
+    {
+      "name": "weights-2.bin",
+      "bytes": 82837504,
+      "sha256": "bd2fe79d897f245667785d06d854bfa4ba45ad07a8e141a0dfeaa1529fcbf2f4"
+    },
+    {
+      "name": "weights-3.bin",
+      "bytes": 83886080,
+      "sha256": "0ebfe9c0316483fb2c0994fc6cccb758e8bc9f07c216def30d9000286b70f650"
+    },
+    {
+      "name": "weights-4.bin",
+      "bytes": 21234688,
+      "sha256": "235afb7275087d79ad21ff17451fe41d43a73cb0474c9763354fe0b7b0a7d84e"
+    }
+  ],
+  "conversionChecks": [
+    {
+      "model": "korean-fp32.onnx",
+      "results": [
+        {
+          "samples": 16000,
+          "seconds": 0.18574029998853803,
+          "max_probability_error": 5.21540641784668e-08,
+          "same_top_class": true
+        },
+        {
+          "samples": 48000,
+          "seconds": 0.501666700001806,
+          "max_probability_error": 8.381903171539307e-09,
+          "same_top_class": true
+        },
+        {
+          "samples": 80000,
+          "seconds": 0.8178821000037715,
+          "max_probability_error": 1.1920928955078125e-07,
+          "same_top_class": true
+        }
+      ]
+    },
+    {
+      "model": "korean-int8.onnx",
+      "results": [
+        {
+          "samples": 16000,
+          "seconds": 0.11706010007765144,
+          "max_probability_error": 0.0006866455078125,
+          "same_top_class": true
+        },
+        {
+          "samples": 48000,
+          "seconds": 0.2972167000407353,
+          "max_probability_error": 0.0010290741920471191,
+          "same_top_class": true
+        },
+        {
+          "samples": 80000,
+          "seconds": 0.49614639999344945,
+          "max_probability_error": 0.0004958678036928177,
+          "same_top_class": true
+        }
+      ]
+    }
+  ]
+}

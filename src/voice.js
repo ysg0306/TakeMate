@@ -1,4 +1,4 @@
-import { audioQuality, resamplePCM, VOICE_RATE } from "./voice-math.js?v=voice-1";
+import { audioQuality, resamplePCM, VOICE_RATE } from "./voice-math.js?v=korean-1";
 
 export class Voice {
   constructor(onFrame, onStatus) {
@@ -17,19 +17,19 @@ export class Voice {
     this.onStatus(status, detail);
   }
 
-  request(type, pcm) {
+  request(type, pcm, mode) {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error("음성 분석 시간이 초과됐어요. 마이크를 다시 켜 주세요."));
-      }, 30000);
+      }, type === "load" ? 240000 : 45000);
       this.pending.set(id, { resolve, reject, timer });
-      this.worker.postMessage({ id, type, pcm }, pcm ? [pcm.buffer] : []);
+      this.worker.postMessage({ id, type, pcm, mode }, pcm ? [pcm.buffer] : []);
     });
   }
 
-  async start() {
+  async start(mode = "korean") {
     if (this.status !== "off") return;
     const sequence = ++this.sequence;
     this.setStatus("loading");
@@ -43,8 +43,12 @@ export class Voice {
       if (sequence !== this.sequence) { stream.getTracks().forEach(track => track.stop()); return; }
       this.stream = stream;
       stream.getAudioTracks()[0]?.addEventListener("ended", () => { if (sequence === this.sequence) this.stop(); }, { once: true });
-      this.worker = new Worker(new URL("./voice-worker.js?v=voice-1", import.meta.url), { type: "module" });
+      this.worker = new Worker(new URL("./voice-worker.js?v=korean-1", import.meta.url), { type: "module" });
       this.worker.onmessage = ({ data }) => {
+        if (data.progress !== undefined) {
+          if (sequence === this.sequence) this.setStatus("loading", data.preparing ? "한국어 모델을 메모리에 준비 중" : "한국어 모델 다운로드·확인 " + data.progress + "%");
+          return;
+        }
         const pending = this.pending.get(data.id);
         if (!pending) return;
         clearTimeout(pending.timer);
@@ -57,7 +61,7 @@ export class Voice {
         this.stop();
         this.setStatus("failed", "음성 모델을 불러오지 못했어요. 마이크를 다시 켜 주세요.");
       };
-      await this.request("load");
+      await this.request("load", undefined, mode);
       if (sequence !== this.sequence) return;
       await this.context.audioWorklet.addModule(new URL("./audio-capture.worklet.js", import.meta.url));
       if (sequence !== this.sequence) return;
@@ -115,7 +119,7 @@ export class Voice {
       const result = await task;
       if (sequence !== this.sequence || revision !== this.revision) return;
       this.onFrame({ ...result, duration, rms: quality.rms, at });
-      this.setStatus("listening", "새 음성 구간 분석 완료");
+      this.setStatus("listening", "새 음성 구간 분석 완료 · 처리 " + ((result.inferenceMs ?? 0) / 1000).toFixed(1) + "초");
     } catch (error) {
       if (sequence === this.sequence) { this.stop(); this.setStatus("failed", error.message); }
     } finally {

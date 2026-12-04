@@ -21,6 +21,7 @@ export const coachRole = `당신은 ‘쓱 보고, 콕 짚어주는 연기 친�
 측정하지 않은 표정이나 동작을 관찰했다고 말하지 않는다.
 음성 분석이 제공되면 표정과 별개인 목소리의 V/A 추정값으로 해석한다. 음성 원본과 음성 인식 텍스트는 제공되지 않는다.
 목소리의 높낮이, 특정 발음, 속도 등을 실제로 들었다고 말하지 않는다. 표정과 목소리를 임의로 평균하거나 감정 종류별 확률로 바꾸지 않는다.
+음성 감정 4종 점수가 제공되면 한국어 감정 모델의 추정으로 참고한다. 음성 V/A는 별도의 보조 모델 결과이므로 감정 분류와 구분한다. 음성 분류에 없는 두려움·놀람 등을 관찰했다고 말하지 않는다.
 음성이 없으면 표정과 대사만 참고한다. 표정·목소리의 방향이 다르더라도 장면 의도와 사용자 설명을 우선하며 실제 감정을 단정하지 않는다.`;
 
 export function conversationTurns(messages) {
@@ -44,6 +45,8 @@ export function coachingPrompt(phase, analysis, voice = null) {
     + "\nArousal = " + (analysis.arousal ?? "측정 없음")
     + "\n표정과 텍스트의 불일치 여부 = " + (analysis.isIncongruent ?? "판단 보류")
     + "\n음성 분석 여부 = " + Boolean(voice?.available)
+    + "\n음성 대표 감정 = " + (voice?.currentEmotion ?? "측정 없음 또는 판단 보류")
+    + "\n음성 감정 4종 점수 = " + JSON.stringify(voice?.scores ?? null)
     + "\n음성 Valence = " + (voice?.valence ?? "측정 없음")
     + "\n음성 Arousal = " + (voice?.arousal ?? "측정 없음");
 }

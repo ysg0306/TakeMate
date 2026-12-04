@@ -1,4 +1,17 @@
 export const VOICE_RATE = 16000;
+export const voiceLabels = { joy: "기쁨", sadness: "슬픔", anger: "분노", calm: "중립" };
+
+export function koreanOutput(logits) {
+  if (logits.length !== 4 || !Array.from(logits).every(Number.isFinite)) throw new Error("한국어 음성 모델 출력 형식이 올바르지 않아요.");
+  const names = Object.keys(voiceLabels);
+  const peak = Math.max(...logits);
+  const weights = Array.from(logits, value => Math.exp(value - peak));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const scores = Object.fromEntries(names.map((key, i) => [key, weights[i] / sum]));
+  const ranked = names.sort((a, b) => scores[b] - scores[a]);
+  const uncertain = scores[ranked[0]] < .5 || scores[ranked[0]] - scores[ranked[1]] < .15;
+  return { scores, emotion: uncertain ? null : ranked[0], uncertain };
+}
 
 // Weighted box integration low-passes while reducing 44.1/48 kHz to 16 kHz.
 export function resamplePCM(input, sourceRate, targetRate = VOICE_RATE) {
@@ -46,13 +59,20 @@ export function voiceSummary(samples = []) {
   if (!usable.length) return { available: false, windows: 0, valence: null, arousal: null };
   const weight = row => Number.isFinite(row.duration) && row.duration > 0 ? row.duration : 1;
   const duration = usable.reduce((sum, row) => sum + weight(row), 0);
-  return { available: true, windows: usable.length,
+  const classified = usable.filter(row => row.scores && Object.keys(voiceLabels).every(key => Number.isFinite(row.scores[key])));
+  const classDuration = classified.reduce((sum, row) => sum + weight(row), 0);
+  const scores = classified.length ? Object.fromEntries(Object.keys(voiceLabels).map(key => [key, Number((classified.reduce((sum, row) => sum + row.scores[key] * weight(row), 0) / classDuration).toFixed(4))])) : null;
+  const ranked = scores ? Object.keys(scores).sort((a, b) => scores[b] - scores[a]) : [];
+  const currentEmotion = scores && scores[ranked[0]] >= .5 && scores[ranked[0]] - scores[ranked[1]] >= .15 ? voiceLabels[ranked[0]] : null;
+  return { available: true, windows: usable.length, currentEmotion, scores,
+    classificationModel: scores ? "Korean SER XLSR int8" : null, coordinatesModel: "Wav2Small2.0",
     valence: Number((usable.reduce((sum, row) => sum + row.valence * weight(row), 0) / duration).toFixed(3)),
     arousal: Number((usable.reduce((sum, row) => sum + row.arousal * weight(row), 0) / duration).toFixed(3)) };
 }
 
 export function toneLabel(frame) {
   if (!frame) return "측정 대기";
+  if (frame.scores) return frame.emotion ? voiceLabels[frame.emotion] : "혼합 · 대표 감정 보류";
   const v = frame.valence > .18 ? "긍정 방향" : frame.valence < -.18 ? "부정 방향" : "중간 방향";
   const a = frame.arousal > .18 ? "높은 각성" : frame.arousal < -.18 ? "낮은 각성" : "중간 각성";
   return v + " · " + a;

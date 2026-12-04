@@ -1,9 +1,9 @@
 import { labels, demoEstimate, round, summary } from "./affect.js?v=emotieff-1";
 import { drawAffect, drawTimeline } from "./charts.js?v=voice-1";
-import { Voice } from "./voice.js?v=voice-1";
-import { toneLabel, voiceSummary } from "./voice-math.js?v=voice-1";
+import { Voice } from "./voice.js?v=korean-1";
+import { toneLabel, voiceSummary, voiceLabels } from "./voice-math.js?v=korean-1";
 import { Vision } from "./vision.js?v=emotieff-1";
-import { classify, coach, coachingPrompt, makeScene } from "./gemini.js?v=voice-1";
+import { classify, coach, coachingPrompt, makeScene } from "./gemini.js?v=korean-1";
 
 const $ = id => document.getElementById(id);
 const storageKey = "takemate.session.v1";
@@ -52,6 +52,7 @@ function renderVoiceStatus(status = voice.status, detail = voice.detail ?? "") {
   $("voice-status").textContent = demo ? "예시 체험에서는 실제 마이크를 사용하지 않아요." : detail || names[status];
   $("mic-toggle").textContent = ["off", "failed"].includes(status) ? "마이크 켜기" : "마이크 끄기";
   $("mic-toggle").disabled = demo || advancing;
+  $("voice-mode").disabled = demo || !["off", "failed"].includes(status);
   renderControls();
 }
 
@@ -60,6 +61,12 @@ function renderVoice() {
   $("voice-tone").textContent = toneLabel(current);
   $("voice-valence").textContent = current ? current.valence.toFixed(2) : "—";
   $("voice-arousal").textContent = current ? current.arousal.toFixed(2) : "—";
+  $("voice-scores").hidden = !current?.scores;
+  for (const name of Object.keys(voiceLabels)) {
+    const score = current?.scores?.[name];
+    $("voice-score-" + name).textContent = score === undefined ? "—" : (score * 100).toFixed(1) + "%";
+    $("voice-bar-" + name).value = score === undefined ? 0 : score * 100;
+  }
 }
 
 function updateVoice(next) {
@@ -68,7 +75,8 @@ function updateVoice(next) {
   if (state.script && !demo) {
     const at = next?.at ?? performance.now();
     const point = { t: round((at - startedAt) / 1000), phase: state.phase, line: currentLine,
-      valence: next?.valence ?? null, arousal: next?.arousal ?? null, duration: next?.duration ?? 0 };
+      valence: next?.valence ?? null, arousal: next?.arousal ?? null, duration: next?.duration ?? 0,
+      scores: next?.scores ?? null, emotion: next?.emotion ?? null };
     state.sessionVoiceSamples.push(point);
     if (activeTake) (activeTake.voiceSamples ??= []).push({ ...point, t: round((at - activeTake.started) / 1000) });
     if (reflectionVoiceSamples) reflectionVoiceSamples.push(point);
@@ -472,7 +480,7 @@ $("mic-toggle").onclick = async () => {
   if (demo || advancing) return;
   if (voice.status === "failed") voice.stop();
   if (voice.status !== "off") { voice.stop(); return; }
-  try { await voice.start(); }
+  try { await voice.start($("voice-mode").value); }
   catch (error) { message(error.message, true); }
 };
 $("take-start").onclick = () => {
@@ -645,8 +653,26 @@ $("reset-confirm").onclick = () => {
 
 $("line-select").onchange = () => renderTimeline();
 $("timeline-source").onchange = () => renderTimeline();
+$("voice-mode").onchange = () => {
+  $("voice-mode-note").textContent = $("voice-mode").value === "korean" ? "한국어 모델은 첫 실행 시 약 357MB를 내려받아요. 느리면 경량 모드를 선택해 주세요." : "약 71KB의 경량 모델로 V/A만 추정해요. 감정 4종 점수는 제공하지 않아요.";
+};
 window.addEventListener("resize", () => { renderSignals(); renderTimeline(); });
 window.addEventListener("pagehide", () => { persist(); vision.stop(); voice.stop(); });
+
+for (const [name, label] of Object.entries(voiceLabels)) {
+  const item = el("div", undefined, "signal");
+  const title = el("label", label);
+  title.htmlFor = "voice-bar-" + name;
+  const score = el("span", "—");
+  score.id = "voice-score-" + name;
+  title.append(score);
+  const bar = el("progress");
+  bar.id = "voice-bar-" + name;
+  bar.max = 100;
+  bar.value = 0;
+  item.append(title, bar);
+  $("voice-scores").append(item);
+}
 
 for (const [name, label] of Object.entries(labels)) {
   const ticker = el("span", "—");
