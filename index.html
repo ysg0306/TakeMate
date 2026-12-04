@@ -6,7 +6,7 @@
 <meta name="description" content="대본을 만들고 표정 피드백을 받아 다시 연기하는 TakeMate 연습실">
 <title>TakeMate | 쓱 보고, 콕 짚어주는 연기 친구</title>
 <link rel="stylesheet" href="./styles.css">
-<script type="module" src="./src/app.js?v=short-voice-1"></script>
+<script type="module" src="./src/app.js?v=repeat-takes-1"></script>
 </head>
 <body>
 <header class="topbar">
@@ -52,7 +52,7 @@
         <button type="button" class="button primary" id="take-start" disabled>연기 시작</button>
         <button type="button" class="button outline" id="take-next" hidden>다음 대사</button>
         <button type="button" class="button outline" id="take-end" hidden>연기 종료</button>
-        <button type="button" class="button outline" id="repeat-open" hidden>같은 대본으로 새 연습</button>
+        <button type="button" class="button outline" id="repeat-open" hidden>연습 리셋</button>
       </div>
     </section>
     <section class="panel studio" aria-labelledby="studio-title">
@@ -120,10 +120,7 @@
       <div class="chart-legend" aria-hidden="true"><span><i></i> Valence</span><span><i></i> Arousal</span><span><i></i> 활동 시점</span></div>
       <div id="timeline-empty" class="timeline-empty">대본을 준비하고 카메라를 켜면 세션 변화가 기록돼요.</div>
       <div id="session-chart-wrap" class="timeline-charts" hidden><h3>세션 전체</h3><canvas id="session-timeline" role="img" aria-label="대화와 연습 도구 사용을 포함한 세션 V/A 타임라인"></canvas></div>
-      <div id="timeline-charts" class="timeline-charts" hidden>
-        <div id="chart-wrap-1"><h3>테이크 1</h3><canvas id="timeline-1" role="img" aria-label="첫 번째 테이크 V/A 타임라인"></canvas></div>
-        <div id="chart-wrap-2" hidden><h3>테이크 2</h3><canvas id="timeline-2" role="img" aria-label="두 번째 테이크 V/A 타임라인"></canvas></div>
-      </div>
+      <div id="timeline-charts" class="timeline-charts" hidden></div>
       <ul id="events" class="events" aria-label="연습 활동"></ul>
     </section>
   </div>
@@ -147,9 +144,9 @@
 </dialog>
 <dialog id="repeat-dialog">
   <div class="form-stack">
-    <h2>같은 대본으로 새 연습</h2>
-    <p>현재 대본을 유지하고 테이크, 대화, 타임라인 기록을 새로 시작합니다.</p>
-    <div class="dialog-actions"><button type="button" id="repeat-cancel" class="button outline">취소</button><button type="button" id="repeat-confirm" class="button primary">새 연습 시작</button></div>
+    <h2>연습 리셋</h2>
+    <p>현재 대본과 API 설정, 카메라·마이크 연결은 유지합니다. 진행 중인 테이크를 포함해 테이크·피드백·대화·타임라인 기록을 지우고 테이크 1부터 시작합니다.</p>
+    <div class="dialog-actions"><button type="button" id="repeat-cancel" class="button outline">취소</button><button type="button" id="repeat-confirm" class="button primary">연습 기록 리셋</button></div>
   </div>
 </dialog>
 </body>
