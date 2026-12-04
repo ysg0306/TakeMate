@@ -56,11 +56,3 @@ export function summary(samples, direction) {
     isIncongruent: matchDirection(direction, mean.valence)
   };
 }
-
-export function demoEstimate(take, line, elapsed) {
-  const valence = clamp((take === 1 ? [-.68, -.42, -.37] : [-.52, -.29, -.2])[line % 3] + Math.sin(elapsed * 2) * .05, -1, 1);
-  const arousal = clamp((take === 1 ? [.56, .42, .22] : [.38, .29, .1])[line % 3] + Math.cos(elapsed * 3) * .04, -1, 1);
-  const emotion = line === 2 && take === 2 ? "calm" : take === 1 ? "tension" : "sadness";
-  const weights = Object.fromEntries(Object.keys(labels).map(key => [key, key === emotion ? .72 : .28 / (Object.keys(labels).length - 1)]));
-  return { valence, arousal, emotion, scores: weights };
-}

@@ -6,7 +6,7 @@
 <meta name="description" content="대본을 만들고 표정 피드백을 받아 다시 연기하는 TakeMate 연습실">
 <title>TakeMate | 쓱 보고, 콕 짚어주는 연기 친구</title>
 <link rel="stylesheet" href="./styles.css">
-<script type="module" src="./src/app.js?v=repeat-takes-1"></script>
+<script type="module" src="./src/app.js?v=usage-guide-1"></script>
 </head>
 <body>
 <header class="topbar">
@@ -23,7 +23,7 @@
     <div>
       <h1>쓱 보고, 콕 짚어주는<br><em>연기 친구</em></h1>
       <p>짧은 대본을 만들고, 표정 피드백을 받아 같은 장면을 다시 연기해 보세요.</p>
-      <button id="demo-start" type="button" class="button hero-button">▷ 예시로 체험하기</button>
+      <button id="guide-open" type="button" class="button hero-button">사용 방법</button>
     </div>
     <div class="hero-art" aria-hidden="true"><div class="art-plate"><div class="art-top"></div><div class="art-play">▸</div><div class="art-line"></div></div><div class="spark spark-one">✦</div><div class="spark spark-two">✧</div></div>
   </section>
@@ -34,7 +34,6 @@
     <li id="step-coach"><span>3</span> 피드백</li>
     <li id="step-compare"><span>4</span> 재연기·비교</li>
   </ol>
-  <div id="demo-note" class="notice" hidden>예시 체험 중입니다. 표정 수치와 코칭은 미리 준비된 예시이며 카메라와 Gemini를 사용하지 않습니다. <button type="button" id="demo-exit" class="text-button">예시 나가기</button></div>
   <p id="global-status" class="global-status" role="status" hidden></p>
 
   <div class="workbench">
@@ -135,6 +134,21 @@
     <p class="fine">Gemini에는 입력한 텍스트와 표정·음성 분석 요약만 전달돼요. 얼굴 영상과 음성 원본은 보내지 않아요.</p>
     <button class="button primary" type="submit">적용</button>
   </form>
+</dialog>
+<dialog id="guide-dialog" aria-labelledby="guide-title">
+  <div class="form-stack">
+    <div class="dialog-head"><h2 id="guide-title">TakeMate 사용 방법</h2><button type="button" id="guide-close" class="button subtle compact" aria-label="사용 방법 닫기">✕</button></div>
+    <ol class="usage-steps">
+      <li><strong>카메라와 마이크를 연결해요.</strong><p>‘카메라 켜기’와 ‘마이크 켜기’를 누르고 권한을 허용해 주세요. 모델 준비가 끝나면 분석을 시작해요. 둘 중 하나만 사용해도 연습할 수 있어요.</p></li>
+      <li><strong>상황·표현 의도와 API 키를 입력해요.</strong><p>연기할 상황과 표현 의도를 적고, 상단 ‘Gemini 설정’에 개인 API 키를 입력해 적용해 주세요.</p></li>
+      <li><strong>대본을 만들어요.</strong><p>‘대본 만들기’를 누르면 입력한 상황과 의도에 맞는 짧은 대본이 나와요.</p></li>
+      <li><strong>테이크를 시작하고 연기해요.</strong><p>‘테이크 1 시작’을 누르고 대사를 읽어 주세요. 한 줄을 마칠 때마다 ‘다음 대사’를 누르고, 다 읽으면 ‘연기 종료’를 눌러 주세요.</p></li>
+      <li><strong>매번 피드백을 받고 다시 연습해요.</strong><p>종료할 때마다 표정·목소리 분석과 장면 의도를 참고한 피드백이 들어와요. 제안한 행동을 시도하며 테이크 2, 3…을 이어가고, 차트와 이전 피드백을 비교해 보세요.</p></li>
+      <li><strong>필요할 때 연습을 리셋해요.</strong><p>‘연습 리셋’은 대본과 연결을 유지하고 연습 기록만 비워요. ‘세션 초기화’는 대본도 지우고 카메라·마이크를 꺼요.</p></li>
+    </ol>
+    <p class="fine">한국어 음성 모델은 최초 약 357MB를 내려받아요. 느린 기기에서는 ‘경량 V/A만 사용’을 선택해 주세요. API 키는 새로고침 후 다시 입력해야 해요.</p>
+    <button type="button" id="guide-done" class="button primary">확인했어요</button>
+  </div>
 </dialog>
 <dialog id="reset-dialog">
   <div class="form-stack">

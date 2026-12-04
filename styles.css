@@ -18,6 +18,10 @@
 .voice-panel { margin-top:20px; padding-top:16px; border-top:1px solid var(--line); }
 .take-card { border-top:1px solid var(--line); padding-top:14px; }
 .take-feedback { white-space:pre-wrap; color:var(--muted); font-size:.9rem; line-height:1.7; }
+.usage-steps { margin:0; padding-left:1.5rem; display:grid; gap:16px; }
+.usage-steps li::marker { color:var(--lav); font-weight:700; }
+.usage-steps p { margin:6px 0 0; color:var(--muted); line-height:1.7; font-size:.95rem; }
+#guide-dialog { width:min(720px,calc(100vw - 32px)); max-width:720px; max-height:85dvh; overflow-y:auto; }
 .voice-panel .signal-head { flex-wrap:wrap; gap:8px; }
 .voice-panel > strong { display:block; font-size:.9rem; color:#79e0c2; }
 #timeline-source { margin:0 0 14px 8px; }
