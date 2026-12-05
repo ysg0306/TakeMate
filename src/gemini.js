@@ -110,3 +110,40 @@ export async function classify(key, reflection) {
 export function coach(key, prompt, context, messages = []) {
   return generate(key, prompt + "\n최근 대화에서 사용자가 설명하거나 정정한 내용을 참고하고 같은 확인 질문의 반복을 줄인다.", context, undefined, conversationTurns(messages));
 }
+
+export async function makeWarmup(key, prompt, context, messages = []) {
+  const schema = schemaObject({
+    goal: string,
+    lineNumber: { type: "INTEGER" },
+    steps: { type: "ARRAY", items: string },
+    durationSeconds: { type: "INTEGER" }
+  });
+  const instruction = prompt + `
+[다음 테이크 준비 연습]
+현재 요청은 대화에 대한 답장이 아니라, 방금 받은 피드백을 실행해 보는 준비 연습 생성이다.
+최신 테이크의 피드백에서 바꿔볼 행동 한 가지를 골라 실제 대사 한 줄에 연결한다.
+피드백이 없으면 장면 의도와 대사를 근거로 간단한 준비 연습을 제안하고 관찰 결과를 꾸며내지 않는다.
+같은 대사를 평소대로 한 번 읽고 행동 하나만 바꾸어 한 번 더 읽는 등, 따라 할 수 있는 짧은 단계 2~3개를 작성한다.
+한 연습에서는 말끝의 힘, 멈춤, 표정 유지 등 한 요소만 다룬다. 결과는 사용자가 장면 의도에 비추어 선택하도록 한다.
+goal에는 연습할 목표만, lineNumber에는 제공된 대사의 번호, steps에는 구체적인 실행 단계, durationSeconds에는 10~30 사이의 정수 초를 넣는다.
+'네, 맞아요', '좋아요' 같은 동의·인사, 피드백 전체 반복, 질문이나 '해볼까요?'로 끝내는 문장을 쓰지 않는다.
+'무덤덤한 표정이 더 좋다', '이 표현이 정답이다' 같은 단정이나 실제 감정 개선 보장은 하지 않는다.
+최근 대화는 사용자의 의도와 정정을 이해하는 참고 자료로만 사용한다.`;
+  const output = await generate(key, instruction, context, schema, conversationTurns(messages));
+  if (typeof output.goal !== "string" || !output.goal.trim()
+      || !Number.isInteger(output.lineNumber) || output.lineNumber < 1 || output.lineNumber > context.lines.length
+      || !Array.isArray(output.steps) || output.steps.length < 2 || output.steps.length > 3
+      || output.steps.some(step => typeof step !== "string" || !step.trim())
+      || !Number.isInteger(output.durationSeconds) || output.durationSeconds < 10 || output.durationSeconds > 30) {
+    throw new Error("준비 연습의 형식을 확인하지 못했어요. 다시 눌러 주세요.");
+  }
+  return { goal: output.goal.trim(), lineNumber: output.lineNumber,
+    steps: output.steps.map(step => step.trim()), durationSeconds: output.durationSeconds };
+}
+
+export function warmupText(practice, lines) {
+  return "**연습 목표:** " + practice.goal
+    + "\n**연습 방법:**\n대사 " + practice.lineNumber + ": “" + lines[practice.lineNumber - 1].text + "”\n"
+    + practice.steps.map((step, index) => (index + 1) + ". " + step).join("\n")
+    + "\n**소요 시간:** 약 " + practice.durationSeconds + "초";
+}

@@ -4,7 +4,7 @@ import { drawAffect, drawTimeline } from "./charts.js?v=voice-1";
 import { Voice } from "./voice.js?v=short-voice-1";
 import { toneLabel, voiceSummary, voiceLabels } from "./voice-math.js?v=korean-1";
 import { Vision } from "./vision.js?v=face-seven-1";
-import { classify, coach, coachingPrompt, makeScene } from "./gemini.js?v=face-seven-1";
+import { classify, coach, coachingPrompt, makeScene, makeWarmup, warmupText } from "./gemini.js?v=practice-1";
 
 const $ = id => document.getElementById(id);
 const storageKey = "takemate.session.v1";
@@ -553,19 +553,22 @@ $("chat-form").onsubmit = event => {
 $("warmup").onclick = () => {
   if (!ensureKey()) return;
   state.phase = "준비 연습";
-  run("짧은 연습을 골라 보고 있어요.", async () => {
-    const prompt = coachingPrompt("연기", summary(state.takes.at(-1).samples, "uncertain"), voiceSummary(state.takes.at(-1).voiceSamples ?? []));
+  run("다음 테이크를 위한 준비 연습을 만들고 있어요.", async () => {
+    const take = state.takes.at(-1);
+    const prompt = coachingPrompt("준비 연습", summary(take.samples, "uncertain"), voiceSummary(take.voiceSamples ?? []));
     state.prompt = prompt;
-    const reply = await coach(key, prompt + "\n준비 연습 행동 한 가지를 두 문장 이내로 답하세요.", {
+    const practice = await makeWarmup(key, prompt, {
+        takeNumber: state.takes.length,
         intent: state.script.intent, lines: state.script.lines,
         reflection: state.messages.findLast(item => item.kind === "user")?.text,
-        feedback: state.messages.findLast(item => item.kind === "feedback")?.text,
-        voice: voiceSummary(state.takes.at(-1).voiceSamples ?? [])
+        feedback: take.feedback ?? null,
+        voice: voiceSummary(take.voiceSamples ?? [])
       }, state.messages);
+    const reply = warmupText(practice, state.script.lines);
     $("tool-output").replaceChildren(formattedText(reply, "p"));
     $("tool-output").hidden = false;
-    logChat("tool", "짧은 연습 추천", reply);
-    logEvent("짧은 연습 추천");
+    logChat("tool", "다음 테이크 준비 연습", reply);
+    logEvent("테이크 " + (state.takes.length + 1) + " 준비 연습");
   });
 };
 
