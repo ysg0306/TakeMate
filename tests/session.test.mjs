@@ -11,7 +11,7 @@ test("session sampling continues between takes and withholds stale camera data",
   let now = 1000;
   const context = {
     performance: { now: () => now }, round: value => value,
-    demo: false, frameUpdatedAt: 1000, frame: { valence: -.4, arousal: .3, emotion: "sadness" },
+    frameUpdatedAt: 1000, frame: { valence: -.4, arousal: .3, emotion: "sadness" },
     currentLine: 0, startedAt: 0, activeTake: null,
     state: { script: {}, sessionSamples: [], phase: "소감 대화" },
     chartTime: 0, voiceFrame: null, persist() {}, renderTimeline() {}, renderVoice() {}
@@ -26,4 +26,26 @@ test("session sampling continues between takes and withholds stale camera data",
   runInNewContext("tick()", context);
   assert.equal(context.state.sessionSamples[2].valence, null);
   assert.equal(context.state.sessionSamples[2].arousal, null);
+});
+
+test("reload timeline resumes after the latest voice sample as well as face and events", () => {
+  const elapsedSource = source.slice(source.indexOf("function sessionElapsed("), source.indexOf("let startedAt ="));
+  const context = { session: { events: [{ elapsed: 4 }], sessionSamples: [{ t: 5 }], sessionVoiceSamples: [{ t: 5.8 }] } };
+  assert.equal(runInNewContext(elapsedSource + "sessionElapsed(session)", context), 5.8);
+});
+
+test("restoring a session repairs missing sample arrays and does not resume an interrupted phase", () => {
+  const loader = source.slice(source.indexOf("const empty ="), source.indexOf("let state ="));
+  const saved = { analysisVersion: "current", script: { lines: [{ text: "대사" }] }, takes: [{}], messages: [], events: [],
+    sessionSamples: null, sessionVoiceSamples: "bad", phase: "테이크 2" };
+  const context = { analysisVersion: "current", analysisChanged: false, storageKey: "test-session",
+    sessionStorage: { getItem: () => JSON.stringify(saved) } };
+  const restored = runInNewContext(loader + "loadSession()", context);
+  assert.equal(restored.sessionSamples.length, 0);
+  assert.equal(restored.sessionVoiceSamples.length, 0);
+  assert.equal(restored.phase, "피드백·소감");
+  saved.script.lines = null;
+  assert.equal(runInNewContext("loadSession()", context).script, null);
+  saved.analysisVersion = "older";
+  assert.equal(runInNewContext("loadSession()", context).script, null);
 });

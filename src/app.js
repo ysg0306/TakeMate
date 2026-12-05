@@ -1,7 +1,7 @@
 import { labels, round, summary } from "./affect.js?v=face-seven-1";
 import { formattedText } from "./format.js?v=bold-1";
 import { drawAffect, drawTimeline } from "./charts.js?v=voice-1";
-import { Voice } from "./voice.js?v=short-voice-1";
+import { Voice } from "./voice.js?v=review-1";
 import { toneLabel, voiceSummary, voiceLabels } from "./voice-math.js?v=korean-1";
 import { Vision } from "./vision.js?v=face-seven-1";
 import { classify, coach, coachingPrompt, makeScene, makeWarmup, warmupText } from "./gemini.js?v=practice-1";
@@ -14,11 +14,18 @@ const empty = () => ({ analysisVersion, script: null, takes: [], messages: [], e
 function loadSession() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey));
+    if (!saved?.script || !Array.isArray(saved.script.lines) || !saved.script.lines.length
+        || saved.script.lines.some(line => typeof line?.text !== "string" || !line.text.trim())) return empty();
     if (saved?.script && saved.analysisVersion !== analysisVersion) {
       analysisChanged = true;
       return { ...empty(), script: saved.script };
     }
-    return saved?.script && Array.isArray(saved.takes) && Array.isArray(saved.messages) && Array.isArray(saved.events) ? { ...empty(), ...saved } : empty();
+    if (!Array.isArray(saved.takes) || !Array.isArray(saved.messages) || !Array.isArray(saved.events)) return empty();
+    return { ...empty(), ...saved,
+      sessionSamples: Array.isArray(saved.sessionSamples) ? saved.sessionSamples : [],
+      sessionVoiceSamples: Array.isArray(saved.sessionVoiceSamples) ? saved.sessionVoiceSamples : [],
+      // An in-progress take and pending API request cannot resume after reload.
+      phase: saved.takes.length ? "피드백·소감" : "대본 준비" };
   } catch { return empty(); }
 }
 
@@ -29,7 +36,11 @@ let key = "", busy = false, activeTake = null, currentLine = 0;
 let frame = null, reflectionSamples = null, lastPaint = 0, chartTime = -Infinity;
 let frameUpdatedAt = 0;
 let voiceFrame = null, voiceUpdatedAt = 0, advancing = false, reflectionVoiceSamples = null;
-let startedAt = performance.now() - Math.max(state.events.at(-1)?.elapsed ?? 0, state.sessionSamples.at(-1)?.t ?? 0) * 1000;
+function sessionElapsed(session) {
+  return Math.max(0, session.events.at(-1)?.elapsed ?? 0,
+    session.sessionSamples.at(-1)?.t ?? 0, session.sessionVoiceSamples.at(-1)?.t ?? 0);
+}
+let startedAt = performance.now() - sessionElapsed(state) * 1000;
 const vision = new Vision($("camera-video"), $("landmarks"), updateFrame, renderCamera);
 const voice = new Voice(updateVoice, renderVoiceStatus);
 
@@ -537,7 +548,7 @@ $("chat-form").onsubmit = event => {
     const analysis = summary(measurements, direction);
     const voiceAnalysis = voiceSummary(reflectionVoiceSamples ?? []);
     const prompt = coachingPrompt("소감", analysis, voiceAnalysis);
-    const result = await coach(key, prompt, { reflection: text, intent: state.script.intent, voice: voiceAnalysis, previousFeedback: state.messages.findLast(item => item.kind === "feedback")?.text }, state.messages);
+    const result = await coach(key, prompt, { reflection: text, intent: state.script.intent, voice: voiceAnalysis, previousFeedback: state.takes.at(-1)?.feedback ?? null }, state.messages);
     const kind = analysis.isIncongruent === true ? "mismatch" : analysis.isIncongruent === false ? "aligned" : "unknown";
     state.match = { kind, label: kind === "mismatch" ? "소감·표정 불일치 관찰" : kind === "aligned" ? "소감·표정 방향 일치" : "소감·표정 판단 보류" };
     state.prompt = prompt;

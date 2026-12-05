@@ -89,6 +89,8 @@ test("changing scenes withholds the previous line's pending voice inference", as
   resolve({ valence: .9, arousal: .9 });
   await task;
   assert.equal(values.length, 0);
+  assert.equal(voice.status, "listening");
+  assert.equal(voice.inFlight, null);
 });
 
 test("coaching keeps face and voice variables distinct and handles a missing microphone", () => {

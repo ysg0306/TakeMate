@@ -11,7 +11,7 @@ test("each take requests its own feedback with the preceding take and its advice
   const calls = [];
   const context = {
     state: { takes, script: { intent: "괜찮은 척하기" }, messages: [] },
-    busy: false, activeTake: null, advancing: false, demo: false, key: "test-only",
+    busy: false, activeTake: null, advancing: false, key: "test-only",
     ensureKey: () => true, takeSegments: take => [{ number: 1, marker: take.marker, voice: {} }],
     selectAlignment: rows => rows[0], coachingPrompt: () => "지침",
     coach: async (key, prompt, payload) => { calls.push(payload); return "제안 " + payload.takeNumber; },
@@ -33,7 +33,7 @@ test("a failed older take can be retried without replacing another take's feedba
   let fails = true;
   const context = {
     state: { takes, script: { intent: "장면" }, messages: [] },
-    busy: false, activeTake: null, advancing: false, demo: false, key: "test-only",
+    busy: false, activeTake: null, advancing: false, key: "test-only",
     ensureKey: () => true, takeSegments: () => [{ voice: {} }], selectAlignment: rows => rows[0], coachingPrompt: () => "지침",
     coach: async () => { if (fails) throw new Error("network"); return "테이크 3 재시도 완료"; },
     run: async (_, operation, failure) => { try { await operation(); } catch { failure(); } }, logChat() {}, logEvent() {}
@@ -46,4 +46,25 @@ test("a failed older take can be retried without replacing another take's feedba
   assert.equal(takes[2].feedbackFailed, false);
   assert.equal(takes[2].feedback, "테이크 3 재시도 완료");
   assert.equal(takes[0].feedback, "기존 1");
+});
+
+test("reflection refers to the latest take even after an older feedback is retried", async () => {
+  const handlers = {};
+  const input = { value: "말끝을 바꿔봤어요" };
+  let payload, pending;
+  const context = {
+    $: id => id === "reflection" ? input : (handlers[id] ??= {}),
+    state: { takes: [{ feedback: "오래된 테이크" }, { feedback: "최신 테이크" }],
+      script: { intent: "괜찮은 척" }, messages: [{ kind: "feedback", text: "재요청된 오래된 테이크" }] },
+    busy: false, key: "test-only", reflectionSamples: [], reflectionVoiceSamples: [],
+    ensureKey: () => true, voice: { flush: async () => {} }, classify: async () => "uncertain",
+    summary: () => ({}), voiceSummary: () => ({}), coachingPrompt: () => "지침",
+    coach: async (_, __, value) => { payload = value; return "답변"; },
+    run: (_, operation) => { pending = operation(); }, logChat() {}, logEvent() {}
+  };
+  const handler = source.slice(source.indexOf('$("chat-form").onsubmit'), source.indexOf('$("warmup").onclick'));
+  runInNewContext(handler, context);
+  handlers["chat-form"].onsubmit({ preventDefault() {} });
+  await pending;
+  assert.equal(payload.previousFeedback, "최신 테이크");
 });

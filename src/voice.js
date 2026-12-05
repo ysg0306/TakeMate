@@ -133,7 +133,10 @@ export class Voice {
     } catch (error) {
       if (sequence === this.sequence) { this.stop(); this.setStatus("failed", error.message); }
     } finally {
-      if (this.inFlight === task) this.inFlight = null;
+      if (this.inFlight === task) {
+        this.inFlight = null;
+        if (sequence === this.sequence && revision !== this.revision) this.setStatus("listening", "새 연습의 음성을 기다리고 있어요");
+      }
     }
   }
 
