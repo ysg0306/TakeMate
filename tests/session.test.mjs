@@ -28,6 +28,20 @@ test("session sampling continues between takes and withholds stale camera data",
   assert.equal(context.state.sessionSamples[2].arousal, null);
 });
 
+test("legacy feedback migration cannot assign a later take's advice to failed take one", () => {
+  const migration = source.slice(source.indexOf("// Older sessions"), source.indexOf('let key = ""'));
+  const context = { state: { takes: [{ feedbackFailed: true }, { feedback: "테이크 2 조언" }],
+    messages: [{ kind: "feedback", speaker: "연기 코치 · 테이크 2", text: "테이크 2 조언" }] } };
+  runInNewContext(migration, context);
+  assert.equal(context.state.takes[0].feedback, undefined);
+  context.state.takes[0].feedbackFailed = false;
+  runInNewContext(migration, context);
+  assert.equal(context.state.takes[0].feedback, undefined);
+  context.state.messages = [{ kind: "feedback", speaker: "연기 코치", text: "구버전 첫 테이크" }];
+  runInNewContext(migration, context);
+  assert.equal(context.state.takes[0].feedback, "구버전 첫 테이크");
+});
+
 test("reload timeline resumes after the latest voice sample as well as face and events", () => {
   const elapsedSource = source.slice(source.indexOf("function sessionElapsed("), source.indexOf("let startedAt ="));
   const context = { session: { events: [{ elapsed: 4 }], sessionSamples: [{ t: 5 }], sessionVoiceSamples: [{ t: 5.8 }] } };

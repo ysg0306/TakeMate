@@ -31,7 +31,9 @@ function loadSession() {
 
 let state = loadSession();
 // Older sessions only generated feedback for take 1.
-if (state.takes[0] && !state.takes[0].feedback) state.takes[0].feedback = state.messages.find(item => item.kind === "feedback")?.text;
+if (state.takes[0] && !state.takes[0].feedback && !state.takes[0].feedbackFailed) {
+  state.takes[0].feedback = state.messages.find(item => item.kind === "feedback" && item.speaker === "연기 코치")?.text;
+}
 let key = "", busy = false, activeTake = null, currentLine = 0;
 let frame = null, reflectionSamples = null, lastPaint = 0, chartTime = -Infinity;
 let frameUpdatedAt = 0;
